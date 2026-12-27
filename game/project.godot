@@ -1,0 +1,156 @@
+config_version=5
+
+[application]
+
+config/name="Long Live the Thief"
+config/version="2.4.2"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0.05, 0.05, 0.09, 1)
+boot_splash/show_image=false
+config/icon="res://art/icon.png"
+
+[autoload]
+
+Bank="*res://scripts/bank.gd"
+DB="*res://scripts/db.gd"
+G="*res://scripts/g.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=0
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="disabled"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
+environment/defaults/default_clear_color=Color(0.05, 0.05, 0.09, 1)
+
+[shader_globals]
+
+hq={
+"type": "float",
+"value": 1.0
+}
+cam_w={
+"type": "vec3",
+"value": Vector3(0, -999, 0)
+}
+
+lamp0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc4={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lampc5={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+env_lo={
+"type": "color",
+"value": Color(0.5, 0.5, 0.5, 0)
+}
+env_ho={
+"type": "color",
+"value": Color(0.5, 0.5, 0.5, 0)
+}
+env_hi={
+"type": "color",
+"value": Color(0.5, 0.5, 0.5, 0)
+}
+moss_c={
+"type": "color",
+"value": Color(0.5, 0.5, 0.5, 0)
+}
+
+fog_z={
+"type": "float",
+"value": 0.0
+}
+sun_tint={
+"type": "color",
+"value": Color(1, 1, 1, 1)
+}
+shade_tint={
+"type": "color",
+"value": Color(0.86, 0.88, 1, 1)
+}
+fog_col={
+"type": "color",
+"value": Color(0.75, 0.82, 0.88, 1)
+}
+fog_a={
+"type": "vec4",
+"value": Vector4(8, 26, 0, 0)
+}
+px_m={
+"type": "float",
+"value": 0.0267
+}
+soft={
+"type": "float",
+"value": 1.0
+}
+px_k={
+"type": "float",
+"value": 1.0
+}
+time_s={
+"type": "float",
+"value": 0.0
+}
+hide_k={
+"type": "float",
+"value": 0.0
+}
+hero_pos={
+"type": "vec3",
+"value": Vector3(0, -99, 0)
+}
