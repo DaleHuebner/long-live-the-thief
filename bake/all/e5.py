@@ -125,7 +125,7 @@ def phoenix():
     for k in(-1,1):P_+=[E(H+V(k*3.8,.6,3.6),(1.5,1.5,1.4),m('black')),E(H+V(k*4.1,1.0,4.5),(.65,.7,.6),m('g_em2')),C(H+V(k*4.5,2.7,2.2),H+V(k*2.0,1.6,6.0),.9,.65,m('emcloth'))]
     for i,(a,l) in enumerate(((8,17),(-14,15),(-36,12.5),(26,13))):t=np.radians(a);P_+=tube([H+V(0,4.0,-1.0),H+V(0,4+l*.55*np.cos(t),-1-l*.45+l*.35*np.sin(t)),H+V(0,4+l*np.cos(t)*.95,-3-l*.60+l*.7*np.sin(t))],[1.5,1.4,.15],'sun' if i%2 else 'ember',7)
     for k in(-1,1):
-        X=nrm(cm(k*.96,.14,-.24 if k<0 else -.20));Y=nrm(V(0,1,0)-X*X[1]);P_+=fwing(V(k*5.2,y+6,1.0),X,Y,39,(('emcloth','ember'),('ember','sun'),'sun','ember'),k)
+        X=nrm(V(k*.96,.14,-.24));Y=nrm(V(0,1,0)-X*X[1]);P_+=fwing(V(k*5.2,y+6,1.0),X,Y,39,(('emcloth','ember'),('ember','sun'),'sun','ember'),k)
         hip=V(k*3.6,y-11,-2);an=V(k*4.4,y-22,2.5);P_+=[blob([C(hip,V(k*4.4,y-15.5,2.5),3.6,2.2,0)],1,'sun'),C(V(k*4.4,y-15.5,2.5),an,1.1,.95,m('brass'))]+claw(an,V(k*.15,-.55,.85),V(0,.8,.5),6.0,.85,'hoof',.7,3,'brass')
     # long streaming tail
     for i,(x,l,mt,w) in enumerate(((-16,46,'emcloth',3.4),(-9,54,'ember',3.8),(-2,58,'sun',3.8),(5,52,'ember',3.6),(12,42,'emcloth',3.2))):

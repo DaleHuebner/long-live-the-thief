@@ -13,7 +13,7 @@ func moves()->Array:
 	var two:bool=D.th or W.has("boss");var tier:=maxi(1,G.tier())
 	o.append({"a":"attack","n":"Attack" if W.w!="ak" else Ak.nm(),"icon":DB.icon(W),"d":D.tr})
 	var shield=S.wear.get("shield") if G.has_shield() else null
-	o.append({"a":"block","n":"Block","icon":DB.icon(shield) if shield else "res://art/ui/icons/%s-%d-shield.png"%[S.cls,tier],"lock":"No shield" if shield==null else "Two hands" if two else "","cd":P.block_cd,"of":4.,"d":"Hold it, and a hit from the front does 60% less. You need a shield, and a weapon for one hand."})
+	o.append({"a":"block","n":"Block","icon":DB.icon(shield) if shield else "res://art/ui/icons/%s-%d-shield.png"%[S.cls,tier],"lock":"No shield" if shield==null else "Two hands" if two else "","d":"Hold it, and hits from the front do %d%% less, for as long as you hold it. You cannot attack with the shield up. You need a shield, and a weapon for one hand."%int(round(P.block_part()*100.))})
 	o.append({"a":"dash","n":"Dodge","icon":"res://art/ui/icons/%s-%d-boots.png"%[S.cls,int(S.wear.boots.t) if S.wear.get("boots") else 1],"dots":P.dash_n,"d":"Roll out of the way. Nothing can hurt you in the middle of it. %s in a row, then a short wait.%s"%[G.dash_word(),more_dash()]})
 	var need:=0 if W.has("boss") or S.flags.has("dream") else int(D.sk)
 	o.append({"a":"special","n":DB.BOSSW[W.c][2] if W.has("boss") else D.sp,"icon":DB.icon(W),"glow":true,"lock":"" if G.skill(S.cls)>=need else "Skill %d"%need,"cd":P.spec_cd,"of":8.,"d":DB.BOSSW[W.c][3] if W.has("boss") else D.spd})
@@ -151,9 +151,9 @@ func _life(c:String,o:Vector2,f:Array,q:float)->void:
 func keys()->void:
 	var L:=[["menu","Pause"],["map","Map and bag"],["zoom","Zoom"]] if G.input.pad else [["menu","Pause"],["bag","Bag"],["zoom","Zoom"]]
 	if u.sz.x<900.:return
-	var y=u.sz.y-20.-(L.size()-1)*19.;box(Rect2(7,y-4,112,L.size()*19+5),Color(.05,.03,.06,.55),Color(0,0,0,0))
-	for q in L:
-		var n:=G.input.name(q[0]) if q[0]!="zoom" or not G.input.pad else "R3";var w:=maxf(16.,u.width(n,13)+9);cap(Vector2(16+w*.5,y+8),q[0],false,n);u.txt(Vector2(22+w,y+2),q[1],13,Ui.INK);y+=19.
+	var y=u.sz.y-10.-L.size()*19.;var cw:=0.;var N:=[]
+	for q in L:var n:=G.input.name(q[0]) if q[0]!="zoom" or not G.input.pad else "R3";N.append(n);cw=maxf(cw,maxf(16.,u.width(n,13)+9))
+	for i in L.size():cap(Vector2(12+cw*.5,y+8),L[i][0],false,N[i]);u.txt(Vector2(18+cw,y+2),L[i][1],13,Ui.INK);y+=19.
 # ---- your gravestone
 const ICE:=Color("8fe4ff")
 func grave_at()->Vector3:   ## where the light blue arrow points: the closest gravestone, or the way to it
@@ -178,32 +178,60 @@ var far_c:=["","",-9.]
 func _far(id:String)->String:   ## the place of the quest, looked up now and then
 	if far_c[0]!=id+G.map_id or u.t-float(far_c[2])>1.:var i:Dictionary=G.quest.info(id);far_c=[id+G.map_id,str(i.get("map","")),u.t]
 	return far_c[1]
-func quest_list()->void:
+func star(p:Vector2,r:float,c:=Ui.GOLD)->void:   ## the mark of the main story
+	var P:=PackedVector2Array();for i in 10:P.append(p+Vector2.from_angle(-PI*.5+i*PI/5.)*(r if i%2==0 else r*.45))
+	var O:=P.duplicate();O.append(P[0]);u.C.draw_polyline(O,Color(.05,.03,.06),2.4,true);u.C.draw_colored_polygon(P,c)
+func ring(p:Vector2,r:float,c:=Color("b8d0e8"))->void:u.C.draw_arc(p,r,0,TAU,20,Color(.05,.03,.06),3.6,true);u.C.draw_arc(p,r,0,TAU,20,c,1.8,true)   ## and of a side story
+func quest_list()->void:   ## the main story first, the side stories below it, and what you follow written out
 	var ob:Array=G.quest.objective();quests=Rect2()
-	var L:Array=G.quest.taken();var act:String=G.quest.active();var more:=L.filter(func(q):return q.id!=act)
-	if ob.is_empty() and more.is_empty():return
-	var w:=236.;var h:=10.;var th:=0.
+	var L:Array=G.quest.taken();var act:String=G.quest.active();var main:=L.filter(func(q):return q.id=="");var side:=L.filter(func(q):return q.id!="")
+	if ob.is_empty() and L.is_empty():return
 	var where:=""   # how far it is: in steps when it is here, in places when it is not
 	if not ob.is_empty():
 		var mk:Vector3=G.quest.marker();var im:String=_far(act);if im!="" and im!=G.map_id:where="%s, %s"%[u.sc.place(im),G.quest.far_text(im).to_lower()]
 		elif mk!=Vector3.INF:var d:=int(mk.distance_to(G.player.position)/1.4);if d>6:where="%d steps away"%d
-	if where!="":h+=17
-	if not ob.is_empty():th=u.pheight(ob[1],w-22,15);h+=20+th
-	var shown:=more.slice(0,4)
-	if shown.size()>0:h+=8+shown.size()*17+20
-	quests=Rect2(12,12,w+8,h);box(quests,Color(.05,.03,.07,.72),Color("6a4a30"),1.,7.);var x:=20.;var y:=18.
-	if not ob.is_empty():
-		diamond(Vector2(x+5,y+7),true);u.txt(Vector2(x+16,y),ob[0],16,Ui.GOLD,0,-1.);u.para(Vector2(x+16,y+19),ob[1],w-22,15);y+=20+th
-		if where!="":u.txt(Vector2(x+16,y),where,13,Color("d8b880"));y+=17
-	if shown.size()>0:
-		u.C.draw_rect(Rect2(x,y+3,w-8,1),Color("6a4a30"));y+=8
-		for q in shown:diamond(Vector2(x+5,y+7),false);u.txt(Vector2(x+16,y),clip(q.t,w-26,14),14,Ui.DIM);y+=17
-		cap(Vector2(x+7,y+9),"quest");u.txt(Vector2(x+22,y+3),"Pick a quest to follow",13,Ui.INK)
+	var w:=236.;var th:float=0. if ob.is_empty() else u.pheight(ob[1],w-22,15)+20.+(17. if where!="" else 0.)
+	side=side.filter(func(q):return q.id==act)+side.filter(func(q):return q.id!=act).slice(0,3);var up:String=next_up()
+	var on_main:=act=="" and not ob.is_empty();var h:=10.
+	if on_main or not main.is_empty():h+=16.+(th if on_main else 18.)
+	if not side.is_empty():h+=(8. if h>10. else 0.)+16.+side.size()*17.+(th-17. if not on_main else 0.)
+	if L.size()>1:h+=20.
+	if up!="":h+=24.
+	quests=Rect2(12,12,w+8,h);box(quests,Color(.05,.03,.07,.72),Color("6a4a30"),1.,7.);var x:=20.;var y:=18.;var line:=func(y:float):u.C.draw_rect(Rect2(x,y+3,w-8,1),Color("6a4a30"))
+	var full:=func(y:float):
+		diamond(Vector2(x+5,y+7),true);u.txt(Vector2(x+16,y),clip(ob[0],w-24,16),16,Ui.GOLD);u.para(Vector2(x+16,y+19),ob[1],w-22,15);var k:=20.+u.pheight(ob[1],w-22,15)
+		if where!="":u.txt(Vector2(x+16,y+k),where,13,Color("d8b880"))
+	if on_main or not main.is_empty():
+		star(Vector2(x+5,y+6),6.);u.txt(Vector2(x+16,y),"Main story",13,Color("ffe6a8"));y+=16
+		if on_main:full.call(y);y+=th
+		else:diamond(Vector2(x+5,y+7),false);u.txt(Vector2(x+16,y),clip(main[0].t,w-26,14),14,Ui.DIM);y+=18
+	if not side.is_empty():
+		if y>20.:line.call(y);y+=8
+		ring(Vector2(x+5,y+6),3.6);u.txt(Vector2(x+16,y),"Side stories" if side.size()>1 else "Side story",13,Color("c8dcf0"));y+=16
+		for q in side:
+			if q.id==act and not ob.is_empty():full.call(y);y+=th
+			else:diamond(Vector2(x+5,y+7),false);u.txt(Vector2(x+16,y),clip(q.t,w-26,14),14,Ui.DIM);y+=17
+	if up!="":line.call(y);y+=8;u.txt(Vector2(x+2,y),clip(up,w-10,13),13,Color("a8e08a"));y+=16
+	if L.size()>1:cap(Vector2(x+7,y+9),"quest");u.txt(Vector2(x+22,y+3),"Pick a quest to follow",13,Ui.INK)
+var up_c:=["",-9.]
+func next_up()->String:   ## the next better piece you can make, and what is still missing for it
+	if u.t-float(up_c[1])>1.:up_c=[G.next_piece(),u.t]
+	return up_c[0]
+## the ways out of a place: their names, once you come close to one
+func exits()->void:
+	if G.world.j.kind=="inside" or G.quest.scene:return
+	for e in G.world.j.exits:
+		var p:=Vector3(e.x,0,e.z);var d:=p.distance_to(G.player.position);if d>11.:continue
+		var a:=clampf((11.-d)/2.5,0.,1.);var q:Vector2=u.at_screen(p+Vector3(0,1.9,0));var s:String=u.sc.place(e.to);var no_:bool=G.no_exit or G.quest.blocked(e.to)!="";var w:=u.width(s,16)+40.
+		q.x=clampf(q.x,w*.5+10.,u.sz.x-w*.5-10.);q.y=clampf(q.y,30.,(top if top>0. else u.sz.y)-46.);q=clear_of(q);var c:=Ui.GOLD if not no_ else Ui.DIM
+		box(Rect2(q-Vector2(w*.5,12),Vector2(w,24)),Color(.05,.03,.07,.78*a),Color(c,.8*a),1.,6.);u.txt(q+Vector2(-w*.5+28.,-8),s,16,Color(Ui.INK if not no_ else Ui.DIM,a))
+		if no_:lock(q+Vector2(-w*.5+14.,0),.9)
+		else:u._arrow(q+Vector2(-w*.5+14.+sin(u.t*4.)*1.5,0),Vector2(e.dx,e.dz).angle(),.75,Color(c,a))
 ## what runs out or fills up in a quest: large, in the middle, over your health
 var met:=-1.;var met_a:=0.
 func meter()->void:
-	var v:float=G.quest.meter;met_a=move_toward(met_a,1. if v>=0. else 0.,.08)
-	if v>=0.:met=v if met<0. else lerpf(met,v,.35)
+	var v:float=G.quest.meter;met_a=move_toward(met_a,1. if v>=0. else 0.,4.8*u.get_process_delta_time())
+	if v>=0.:met=v if met<0. else lerpf(met,v,1.-exp(-26.*u.get_process_delta_time()))
 	if met_a<=0.:met=-1.;return
 	var w:=minf(300.,u.sz.x*.4);var r:=Rect2((u.sz.x-w)*.5,(top if top>0. else u.sz.y-60.)-40.,w,15.);var c:Color=G.quest.meter_c;var C=u.C;var warn:bool=G.quest.meter_w and sin(u.t*14.)>0.
 	if G.quest.note!="":u.txt(Vector2(u.sz.x*.5,r.position.y-20.),G.quest.note,15,Color(Color("ff9080") if warn else Ui.INK,met_a),1)

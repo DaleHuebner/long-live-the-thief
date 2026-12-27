@@ -14,14 +14,14 @@ var map_id:="";var changing:=false;var picked:={}      ## materials picked up si
 var cam_to:=Vector3.INF;var cam_soft:=5.;var arena:=Vector3.INF
 var respawn:={"map":"in_heal","spot":"in"}
 var boss:Enemy
-const VER:=3
+const VER:=4
 func _ready()->void:Pad.setup();process_mode=Node.PROCESS_MODE_ALWAYS
 func _input(e:InputEvent)->void:input.note(e)
 # ---- save data
 func fresh(name:String,cls:String,look:Dictionary)->Dictionary:
 	var mats:={}
 	for t in range(1,7):for k in"mhcw":mats[k+str(t)]=0
-	return {"ver":VER,"name":name,"cls":cls,"look":look,"lv":{"melee":0,"ranged":0,"magic":0},"pts":{"melee":0,"ranged":0,"magic":0},"kills":{"melee":0,"ranged":0,"magic":0},"gear":{"melee":{},"ranged":{},"magic":{}},"wear":{},"weapons":[null,null],"cur":0,"inv":[],"mats":mats,"sparks":0,"parts":[],"perks":{"melee":{},"ranged":{},"magic":{}},"elem":"","elems":[],"towns":{},"beaten":{},"keys":{},"flags":{},"q":0,"step":0,"side_q":{},"done":[],"flask":3,"map":"in_heal","pos":[0,2],"chests":[],"cut":{},"time":0.,"side":"","house":{},"starless":false,"elem2":"","night":false,"sl_keys":{},"sl_beaten":{},"sl_parts":{},"opt":{},"jobs":[],"credits":0,"stats":{},"wakes":{},"day":0,"garden":0,"found":[],"safe":{},"graves":[],"tools":{"hatchet":0,"pickaxe":0},"told":{}}
+	return {"ver":VER,"name":name,"cls":cls,"look":look,"lv":{"melee":0,"ranged":0,"magic":0},"pts":{"melee":0,"ranged":0,"magic":0},"kills":{"melee":0,"ranged":0,"magic":0},"gear":{"melee":{},"ranged":{},"magic":{}},"wear":{},"weapons":[null,null],"cur":0,"inv":[],"mats":mats,"sparks":0,"parts":[],"perks":{"melee":{},"ranged":{},"magic":{}},"elem":"","elems":[],"towns":{},"beaten":{},"keys":{},"flags":{},"q":0,"step":0,"side_q":{},"done":[],"flask":3,"map":"in_heal","pos":[0,2],"chests":[],"cut":{},"time":0.,"side":"","house":{},"starless":false,"elem2":"","night":false,"sl_keys":{},"sl_beaten":{},"sl_parts":{},"opt":{},"jobs":[],"credits":0,"stats":{},"wakes":{},"day":0,"garden":0,"found":[],"safe":{},"graves":[],"tools":{"hatchet":0,"pickaxe":0},"told":{},"rare":[],"pfrac":0.}
 func start_gear(c:String)->void:
 	var w0:Dictionary=DB.item("weapon",c,0,{"melee":"sword","ranged":"bow","magic":"wand"}[c]);S.weapons=[w0,null];S.wear={};S.cur=0
 func lv(c:="")->int:return int(S.lv[c if c!="" else S.cls])
@@ -35,6 +35,47 @@ func own_weapon()->Dictionary:   ## the one that is really yours, also while you
 	if w==null:w={"k":"weapon","c":S.cls,"t":0,"tm":0,"id":0,"w":{"melee":"sword","ranged":"bow","magic":"wand"}[S.cls]}
 	return w
 func has_shield()->bool:return S.wear.get("shield")!=null and S.wear.shield.c==S.cls
+## the set you wear: pieces of one class and one tier. n is how many there are, the magic gloves count as well
+func set_now()->Dictionary:
+	var L:={};var W:=weapon();var b:={"c":"","t":0,"n":0}
+	for s in["helm","chest","legs","gloves","boots"]:
+		var i=S.wear.get(s);if s=="gloves" and i==null and W.w=="gloves":i=W
+		if i==null or int(i.t)<1:continue
+		var k:=str(i.c)+str(int(i.t));L[k]=L.get(k,0)+1
+		if L[k]>b.n or L[k]==b.n and int(i.t)>b.t:b={"c":i.c,"t":int(i.t),"n":L[k]}
+	return b
+func rare_on()->Array:   ## the one-of-a-kind parts in what you wear and hold
+	var o:=[];for i in S.wear.values()+[weapon()]:if i and i.get("uq","")!="":o.append(i.uq)
+	return o
+## how much harder enemies of an area hit you when your armor was made for an earlier one
+func behind(a:int)->float:
+	if a<1 or a>6:return 1.
+	var W:=weapon();var f:=0.
+	for s in DB.SHARE:
+		var i=S.wear.get(s);if s=="gloves" and i==null and W.w=="gloves":i=W
+		f+=DB.SHARE[s]*clampi(a-(int(i.t) if i else 0),0,2)
+	return 1.+DB.BEHIND[a]*f
+## the next better piece for your class, and what is still missing for it
+func next_piece()->String:
+	if not S.flags.has("table") or dev() or lv()<1 or S.flags.has("dream") or S.flags.has("stash"):return ""
+	var tr:=tier();var w:=own_weapon();var best:={};var bm:=1e9;var bn:={}
+	for k in["weapon","chest","legs","helm","gloves","boots","shield","neck","ring1","ring2"]:
+		var o=w if k=="weapon" else S.wear.get(k)
+		if k=="weapon" and (w.has("boss") or int(w.t)>=tr):continue
+		if k=="shield" and (DB.wp(w.w).th or w.has("boss")):continue
+		if k=="gloves" and w.w=="gloves":continue
+		if o!=null and int(o.t)>=tr:continue
+		var it:Dictionary;var c:Dictionary
+		if o!=null and int(o.t)==tr-1 and DB.can_raise(o):it=DB.raised(o);c=DB.raise_cost(o)
+		elif k=="weapon":
+			var wk:String=w.w if DB.WEAPON[w.w].d[tr]>0 else "sword";it=DB.item("weapon",S.cls,tr,wk);c=DB.cost(it)
+		else:it=DB.item("ring" if k.begins_with("ring") else k,S.cls,tr);c=DB.cost(it)
+		var miss:=0;for m in c:miss+=maxi(0,int(c[m])-int(S.mats[m]))
+		var v:=miss+(0. if k=="weapon" else 6. if k in["chest","legs","helm"] else 12.)
+		if v<bm:bm=v;best=it;bn=c
+	if best.is_empty():return ""
+	var L:=[];for m in bn:var n:=int(bn[m])-int(S.mats[m]);if n>0:L.append("%d %s"%[n,DB.mname(m)])
+	return "You can make: "+DB.iname(best) if L.is_empty() else "%s: %s to go"%[DB.iname(best)," and ".join(L.slice(0,2))]
 func full_set()->String:
 	var c:="";var W:=weapon()
 	for s in["helm","chest","legs","gloves","boots"]:
@@ -65,11 +106,14 @@ func parts_on()->Array:
 	for s in["helm","chest","legs"]:var i=S.wear.get(s);if i and i.get("so","")!="" and not o.has(i.so):o.append(i.so)
 	return o
 func mods()->Dictionary:
-	var m:={"health":0.,"en":{},"run":0.,"reach":.15 if has_perk("arms") else 0.,"legs":1. if has_perk("legs") else 0.,"parts":parts_on()}
+	var sn:=set_now();var m:={"set3":int(sn.t) if sn.n>=3 else 0,"set5":int(sn.t) if sn.n>=5 and sn.c==S.cls else 0,"rare":rare_on(),"ring":0.,"health":0.,"en":{},"run":0.,"reach":.15 if has_perk("arms") else 0.,"legs":1. if has_perk("legs") else 0.,"parts":parts_on()}
 	var L:=[weapon()];for s in S.wear:if S.wear[s]:L.append(S.wear[s])
 	for i in L:if i.has("en") and DB.ENCH.has(i.en[0]):m.en[i.en[0]]=m.en.get(i.en[0],0.)+DB.en_val(i.en[0],int(i.en[1]))
 	m.health+=DB.health(lv())*m.en.get("heart",0.);m.reach+=m.en.get("long",0.)
 	if has_perk("skin"):m.health+=DB.health(lv())*.04
+	if S.wear.get("neck"):m.health+=DB.health(lv())*DB.NECKV[int(S.wear.neck.t)]*.01
+	if m.rare.has("fallen-titan"):m.health+=DB.health(lv())*.06
+	for s in["ring1","ring2"]:if S.wear.get(s):m.ring+=DB.RINGV[int(S.wear[s].t)]*.01
 	if has_perk("wire"):m.en["quick"]=m.en.get("quick",0.)+.25
 	return m
 func has_perk(k:String)->bool:return S.has("perks") and S.perks[S.cls].values().has(k)
@@ -95,7 +139,7 @@ func dash_card()->void:
 	player.dash_n=n;fx.rise(player.position,40,Color("9fe0ff"),.6,2.)
 	await ui.show_card({"title":"One more dodge","icon":"res://art/ui/icons/%s-%d-boots.png"%[S.cls,int(S.wear.boots.t) if S.wear.get("boots") else 1],"dots":[int(S.flags.get("dash_seen",2)),n],"text":"You can dodge %s times in a row now before you need a short rest. Press %s to dodge, and press it again right after."%[["","one","two","three","four","five"][clampi(n,1,5)],input.name("dash")]})
 	S.flags["dash_seen"]=n;S.flags["dash_new"]=true;save()
-func dash_back()->float:return (2.7 if has_perk("spring") else 3.)*(1.-player.en("heel"))-(.5 if S.side=="voidguard" and S.flags.has("side3") else 0.)
+func dash_back()->float:return (2.7 if has_perk("spring") else 3.)*(1.-player.en("heel"))*(.88 if player.mods.rare.has("star-eater") else 1.)-(.5 if S.side=="voidguard" and S.flags.has("side3") else 0.)
 ## what the story has shown you. Nothing in the menus talks about the rest
 func open_to(k:String)->bool:
 	if dev():return true
@@ -112,6 +156,8 @@ func glow_hex()->String:
 	if S.get("elem","")!="":return DB.ELEM[S.elem][2]
 	return ["ffd070","c8d8f0","70d8ff","b880ff","ffe08a","fff0b0"][maxi(0,int(weapon().t)-1)]
 func glow_color()->Color:return Color.html(glow_hex())
+const Pick:=preload("res://scripts/pick.gd")
+const Powers:=preload("res://scripts/powers.gd")
 var feats:=preload("res://scripts/feats.gd").new()   ## achievements
 func stat(k:String,v:=1.)->void:S.stats[k]=S.stats.get(k,0.)+v
 # ---- hatchet and pickaxe: each has a level of its own, and trees and rocks need the level of their land
@@ -257,14 +303,17 @@ func foe_beaten(e:Enemy)->void:
 			S.kills[S.cls]+=1;var k0:int=S.kills[S.cls]
 			if k0 in[10,30,60,100]:ui.toast("%s skill %d! %s"%[DB.CNAME[S.cls],skill(S.cls),_sk_note()])
 			if a==6 and lv()>=50:give(["m6","w6","h6","c6"][randi()%4],2,e.position)
-			else:points(10 if d.u else 5,e)
+			else:
+				var p:=10. if d.u else 5.
+				if lv()>=DB.CAPS[clampi(a,1,6)]:p=p*.25+float(S.get("pfrac",0.));S["pfrac"]=p-int(p)   # enough learned here: what is left over counts later
+				if int(p)>0:points(int(p),e)
 			stat("foes")
 		var cl:bool=e.slug in CLOTH_FOES;var n:=randi_range(2,4)+(1 if has_perk("pockets") else 0)+(2 if a==6 and has_perk("star") else 0);give(("c" if cl else "h")+str(a),more(n),e.position)
 		if d.c=="magic":give("sparks",1+(1 if randf()<player.en("spare") else 0),e.position)
 		if player.en("treat")>0.:player.heal(player.maxhp*player.en("treat"),false)
 		if d.u:
 			if has_perk("breath"):player.heal(player.maxhp*.08)
-			if (randf()<(.4 if has_perk("eye") else .2) or e.slug=="mossback-toad" and not S.flags.has("part1")) and DB.PART.has(e.slug):var p:String=e.slug;S.flags["part1"]=true;S.parts.append(DB.PART[p][0]);ui.toast(("You found a part: %s" if open_to("ench") else "It dropped something strange: %s. Somebody will know what it's for.")%DB.PART[p][1]);audio.play("find")
+			if (randf()<(.4 if has_perk("eye") else .2) or e.slug=="mossback-toad" and not S.flags.has("part1")) and DB.PART.has(e.slug):Pick.drop({"kind":"part","id":e.slug},e.position)
 		job_kill(e.slug)
 	beaten.emit(e)
 func _sk_note()->String:
@@ -272,7 +321,9 @@ func _sk_note()->String:
 	return ""
 # ---- travel
 ## home from anywhere, also out of a lair (the boss starts over), and back again to the same place
-func can_home()->bool:return S is Dictionary and in_game and S.towns.has("1") and not S.flags.has("dream") and not S.flags.has("stash")
+func can_home()->bool:return S is Dictionary and in_game and S.towns.has("1") and home_open() and not S.flags.has("dream") and not S.flags.has("stash")
+## the house is yours once Carol has given you the key
+func home_open()->bool:return dev() or S.flags.has("house_gift") or quest.past("t3")
 func go_home()->void:
 	if changing or busy or player.ko or quest.scene or player.locked or not can_home():ui.toast("Not in the middle of this. Try again in a moment.");return
 	if map_id=="in_home":
@@ -284,17 +335,37 @@ func go_home()->void:
 		S["back"]={"map":from}
 	else:S["back"]={"map":from,"x":at_.x,"z":at_.z}
 	go("in_home","in",Vector3.INF,true)
+## leaving the house by the door or from the map closes the light you came through: that is said first
+func portal_ok()->bool:
+	if map_id!="in_home" or S.get("back",{}).is_empty() or quest.scene:return true
+	var n:int=await ui.say([["","Your portal back to %s will close if you leave the house."%quest.graph.get(S.back.map,{}).get("name","where you were")],{"ask":["Stay","Leave anyway"]}])
+	return n==1
+func travel(map:String,spot:="",at:=Vector3.INF,light:=false)->void:
+	if changing:return
+	if await portal_ok():go(map,spot,at,light)
 func go(map:String,spot:="",at:=Vector3.INF,light:=false)->void:
 	if changing:return
 	changing=true;busy=true;await _spiders(map)
 	if light:await _beam(false)
-	await ui.fade(1.,.25);enter(map,spot,at)
+	await ui.fade(1.,.25);var said:=_cross(map);enter(map,spot,at)
 	if light:player.rig.param("gone",1.)
 	await get_tree().process_frame;await get_tree().process_frame
+	if said>0.:
+		while now_cross>0.:now_cross-=get_process_delta_time();await get_tree().process_frame
+		ui.crossing={}
 	if light:_beam(true)
 	await open_eyes(.3)
 	while beaming:await get_tree().process_frame
 	busy=false;changing=false;quest.arrived()
+## between two places: their name on the dark screen, larger when it is a new land. Returns how long it stays
+var now_cross:=0.
+func _cross(map:String)->float:
+	now_cross=0.;var g_:Dictionary=quest.graph.get(map,{});var from:Dictionary=quest.graph.get(map_id,{})
+	if g_.is_empty() or from.is_empty() or in_test or quest.scene or map==map_id or g_.kind=="inside" or from.kind=="inside" or map=="in_home":return 0.
+	var a:=int(g_.area);var new_land:bool=a!=int(from.area) and a>0;var seen_:bool=S.wakes.has(map);var big=new_land and not S.flags.has("land%d"%a)
+	if new_land:S.flags["land%d"%a]=true
+	now_cross=1.7 if big else .9 if new_land else .75 if not seen_ else .35
+	ui.crossing={"name":DB.AREAS[a] if big or new_land else g_.name,"sub":("Levels %s"%["","1 to 10","11 to 20","21 to 30","31 to 40","41 to 49","50"][a] if big else g_.name) if new_land else "","pic":a if big else 0,"t":0.,"of":now_cross};return now_cross
 ## travel by light: you melt into sparks that wind upward, and come down again at the other end
 var beaming:=false
 func _beam(arrive:bool)->void:
@@ -323,6 +394,7 @@ func travel_no()->String:
 func open_eyes(t:float)->void:   ## some scenes open on a dark screen by themselves
 	if not quest.map_opts(map_id).get("dark",false):await ui.fade(0.,t)
 func clear_map()->void:
+	Pick.collect()   # nothing you beat out of somebody stays behind
 	for e in enemies:e.queue_free()
 	for n in npcs:n.queue_free()
 	for w in wards:if is_instance_valid(w):w.queue_free()
@@ -413,7 +485,13 @@ func _exits()->void:
 			if _pressed_hard():   # stepping back in a fight should not carry you off the map
 				_leave+=dt_()
 				if _leave<1.1:break
-			_leave=0.;go(e.to,e.get("spawn",""));return
+			_leave=0.
+			if map_id=="in_home" and not S.get("back",{}).is_empty() and not quest.scene:
+				var in_:=Vector3(e.x-e.dx*2.6,0,e.z-e.dz*2.6)
+				if await portal_ok():go(e.to,e.get("spawn",""))
+				else:player.warp(world.slide(in_,Vector2(.01,0),.4))
+				return
+			go(e.to,e.get("spawn",""));return
 	if not at_exit:_leave=0.
 func _pressed_hard()->bool:
 	for e in enemies:if e.alive() and not e.passive and e.st in["chase","act","rest"] and e.position.distance_to(player.position)<9.:return true
@@ -425,7 +503,10 @@ func _use()->void:
 	for t in things:
 		if t.has("on") and not t.on.call():continue
 		var p:Vector3=t.node.position if t.has("node") and is_instance_valid(t.node) else t.get("pos",Vector3.INF);var d:=Vector2(p.x-player.position.x,p.z-player.position.z).length()
-		if d>=float(t.get("r",1.6)):continue
+		if t.has("box"):   # x, z, half width, half depth: a thing you can use from every side
+			var x:Array=t.box;d=Vector2(maxf(0.,absf(player.position.x-x[0])-x[2]),maxf(0.,absf(player.position.z-x[1])-x[3])).length();if d>=1.35:continue
+			d+=.45
+		elif d>=float(t.get("r",1.6)):continue
 		if t.has("late"):d+=4.
 		if quest.things_.has(t):d-=5.   # what the story asks for comes first
 		if d<b:b=d;near=t
@@ -459,7 +540,7 @@ func dev_on()->void:
 		for w in DB.WEAPON:
 			if DB.WEAPON[w].c==c and w!=dev_second(c):S.inv.append(dev_item("weapon",c,6,w))
 	for k in S.mats:S.mats[k]=maxi(1000,int(S.mats[k]))
-	S.sparks=maxi(1000,int(S.sparks));S.tools={"hatchet":6,"pickaxe":6};S.elems=["poison","fire","ice","lightning"];S.flags.table=true;S.flags.erase("stash")
+	S.rare=DB.RARE.keys();S.sparks=maxi(1000,int(S.sparks));S.tools={"hatchet":6,"pickaxe":6};S.elems=["poison","fire","ice","lightning"];S.flags.table=true;S.flags.erase("stash")
 	if S.get("elem","")=="":S.elem="lightning"
 	for i in DB.PART:
 		if not S.parts.has(DB.PART[i][0]):S.parts.append(DB.PART[i][0])
@@ -509,6 +590,9 @@ func fix(j:Dictionary)->Dictionary:   ## numbers come back from the file as floa
 	if int(j.ver)<3:   # 2.1 built the towns and the house anew: whoever slept there wakes up on the square
 		if j.map in DB.TOWN_MAP or j.map=="in_home":j.pos=[]
 		j.ver=3
+	if int(j.ver)<4:   # 2.5: the minibosses leave a part, also those you beat before
+		var R=quest.MINI_OF;for k in R:if j.beaten.has(k) or j.keys.has(R[k][1]):if not j.rare.has(R[k][0]):j.rare.append(R[k][0])
+		j.ver=4
 	var once:=[]   # up to 2.0.3 an element could be in the list twice
 	for e in j.elems:if not once.has(e):once.append(e)
 	j.elems=once;_tm(j);return j
@@ -518,11 +602,14 @@ func _tm(v:Variant)->void:   ## dev mode once gave out gear that was tempered 25
 		if v.has("k"):for k in["t","id","a","n"]:if v.get(k) is float and v[k]==floorf(v[k]):v[k]=int(v[k])   # a piece of gear of tier 1. asked for the material "m1.0", which nobody has
 		for k in v:_tm(v[k])
 	elif v is Array:for x in v:_tm(x)
-func town_gather()->void:   ## what the towns bring in, also while the game is closed
+const CART:=500   ## a cart holds this much of each kind
+func town_gather()->void:   ## what the towns bring in, also while the game is closed: n is the wood and the metal, s the hide and the cloth, which take twice as long
 	var t:=Time.get_unix_time_from_system()
 	for a in S.towns:
 		var T:Dictionary=S.towns[a];var rate:=10./450.
 		if a=="1" and S.flags.has("drained") and not S.flags.has("remy_back"):rate*=.5
-		var d:=clampf(t-float(T.t),0.,1e7);T.n=minf(1000.,float(T.n)+d*rate);T.t=t
+		var d:=clampf(t-float(T.t),0.,1e7);T.n=maxf(float(T.n),minf(CART,float(T.n)+d*rate));T.s=maxf(float(T.get("s",0.)),minf(CART,float(T.get("s",0.))+d*rate*.5));T.t=t   # an older cart that is fuller than that stays as it is
+func cart_of(k:String)->int:var T=S.towns.get(k.substr(1));return 0 if T==null else int(T.n if k[0] in["w","m"] else T.get("s",0.))
+func cart_most(a:String)->int:return maxi(int(S.towns[a].n),int(S.towns[a].get("s",0.)))
 func job_kill(s:String)->void:
 	for j in S.jobs:if j.k=="hunt" and j.foe==s and int(j.n)<5:j.n=int(j.n)+1;ui.toast("%s: %d of 5"%[DB.foe[s].n,j.n])

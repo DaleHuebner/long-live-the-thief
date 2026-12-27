@@ -8,7 +8,7 @@ func hunter(at:Vector3,L:Array)->void:   ## the pale figure, far off
 	while t<.8:t+=q.dt();h.rig.param("gone",minf(1.,t/.8));await q.f()
 	q.bye(h);q.scene_off()
 func memory(id:String,at,L:Array,slug:="folk",yaw:=0.,hold:=false)->Npc:   ## somebody who was here long ago
-	var n=q.npc(slug,id,walkable(at),yaw);n.face_you=false;n.rig.param("ghost",1.);n.rig.param("gone",1.);G.audio.play("enchant",-6.);var t:=0.
+	var n=q.npc(slug,id,walkable(at),yaw);n.face_you=false;n.rig.param("ghost",1.45);n.rig.param("gone",1.);G.audio.play("enchant",-6.);var t:=0.
 	while t<.7:t+=q.dt();n.rig.param("gone",1.-t/.7);await q.f()
 	n.rig.param("gone",0.);await q.say(L)
 	if hold:return n
@@ -63,7 +63,7 @@ func cheer(N:Array,s:=3.)->void:
 		for n in N:
 			if is_instance_valid(n):
 				n.talk=.6+.4*sin(t*7.+n.position.x)
-				if randf()<.10:G.fx.rise(n.position,2,Color("ffe9a0"),.4,1.8)
+				if q.luck(.10):G.fx.rise(n.position,2,Color("ffe9a0"),.4,1.8)
 		await q.f()
 	for n in N:if is_instance_valid(n):n.talk=0.
 func strikes(n:Npc,s:="slam")->void:if is_instance_valid(n) and n.rig is MobRig:n.rig.strike(s,.35,.12,.35)

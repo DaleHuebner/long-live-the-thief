@@ -3,7 +3,7 @@ class_name Look extends Node3D
 ## shortly before it lands, shoots up the moment it hits, and sinks again. It never decides who is hurt: that is the zone (haz.gd).
 const BY:={"old-briarback":["root","8a6a44"],"thistle-queen":["thorn","5a8a3a"],"hollow-stag":["root","7a8a5a","light","9ff0b0"],"mossback-toad":["root","7a8a4a"],"briar-boar":["thorn","6a7a3a"],"thorn-slinger":["thorn","5a8a3a"],
 	"cragjaw":["rock","a8968a"],"gravelmane":["rock","a0968c"],"mist-widow":["flame","a8d0ff"],"fog-caller":["wind","d8e8ff"],"candle-wisp":["flame","ff6a40"],"ridge-bear":["rock","a0968c"],"bloodmane-wolf":["rock","a8968a"],
-	"loom-mother":["silk","e8f4ff"],"silkweaver":["silk","e8f4ff"],"tungsten-warden":["rock","8fa0b0"],"tungsten-golem":["rock","8fa0b0"],"skyrend":["wind","9fe0ff"],"cave-wyvern":["wind","9fe0ff"],"twinfang-serpent":["rock","6f8a98"],
+	"loom-mother":["silk","e8f4ff"],"silkweaver":["silk","e8f4ff"],"tungsten-warden":["rock","8fa0b0"],"tungsten-golem":["rock","8fa0b0"],"skyrend":["flame","ff7a28"],"cave-wyvern":["wind","9fe0ff"],"twinfang-serpent":["rock","6f8a98"],
 	"captain-nullblade":["light","b48aff"],"voidsteel-knight":["light","b48aff"],"pale-hunter":["light","a8e8ff"],"void-regent":["flame","9a58ff"],"ghostwood-witch":["flame","a060ff"],"soul-leech":["shard","7a50c0"],"shadow-stalker":["shard","7a50c0"],
 	"sunspear":["light","ffe08a"],"emberweaver":["flame","ff7a28"],"ember-oracle":["flame","ff7a28"],"dawn-phoenix":["flame","ffa038"],"sunscale-drake":["flame","ff8a28"],"solmarch":["shard","ffc850","light","ffc040"],"aether-sentinel":["shard","ffe08a","light","ffe08a"],"glowbark-titan":["root","c0a060"],
 	"star-eater":["shard","c060ff"],"fallen-titan":["rock","7080b0"],"himothy":["shard","ffe9a0","light","fff0a0"],"starmetal-colossus":["rock","7888c0"],"nebula-seer":["shard","c060ff"],"supernova-hawk":["shard","ffd070"],"starscale-wyrm":["wind","b8c0ff"],"comet-archer":["shard","a0c0ff"]}
@@ -22,13 +22,14 @@ static func of(h_:Haz)->Look:
 	if o_.k=="out":k="flame" if k in["rock","light","wind"] else k
 	if o_.has("look"):k=o_.look[0];col_=o_.look[1]
 	if o_.get("go",false):k="dust"
-	if o_.k=="beam" and s!="sunscale-drake":k="light";if B.size()<3 and not o_.has("look"):col_=o_.get("col",col_)
-	if o_.k=="cone":k="swipe"
-	if o_.has("stay"):k="flame"
+	if o_.k=="beam" and s!="sunscale-drake" and not o_.has("look"):k="light";if B.size()<3 and not o_.has("look"):col_=o_.get("col",col_)
+	if o_.k=="cone":k="swipe" if not o_.has("claws") else "claws"
+	if k=="none":return null
+	if o_.has("stay") and not k in["silk","pool","shard"]:k="flame"
 	var L:=Look.new();L.h=h_;L.o=o_;L.st=k;L.c=Color.html(col_ if not o_.has("stay") else o_.get("col",col_));L._make();return L
 func _solid()->bool:return st in["root","thorn","rock","shard","silk"]
 func _make()->void:
-	if st in["dust","swipe"]:return
+	if st in["dust","swipe","claws","zap","pool"]:return
 	if st=="light":_beam();return
 	var Q:=_places();if Q.is_empty():return
 	mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true;mm.use_colors=true;mm.mesh=_mesh(st,c);mm.instance_count=Q.size();P=Q
@@ -81,6 +82,17 @@ func tick(dt:float)->bool:   ## true when it is over
 	if st=="swipe":
 		if t_l>0.:G.fx.slash(o.pos,atan2(o.dir.x,o.dir.z),o.rad,o.ang,c.lightened(.25),Color.WHITE,.30,false,.45);return true
 		return false
+	if st=="claws":   # three claws tear through the air, and leave their marks in the ground
+		if t_l<=0.:return false
+		G.fx.claws(o.pos,atan2(o.dir.x,o.dir.z),o.rad,signf(o.claws));return true
+	if st=="zap":   # straight out of the sky
+		if t_l<=0.:return false
+		puffs+=1.;if int(puffs)%3==1:var top=o.pos+Vector3(randf_range(-1.,1.),5.5,-1.);G.fx.bolt(top,o.pos,c);G.fx.bolt(top,o.pos+Vector3(randf_range(-.5,.5),0,randf_range(-.4,.4)),c.lightened(.3))
+		if puffs<2.:G.fx.wave_ring(o.pos,c,float(o.rad)*.8);G.fx.spark(o.pos+Vector3(0,.2,0),16,c,4.,.4)
+		return puffs>9.
+	if st=="pool":   # bubbles in poison
+		if t>=w and randf()<dt*9.:var a:=randf()*TAU;G.fx.rise(o.pos+Vector3(cos(a),0,sin(a))*sqrt(randf())*float(o.rad)*.85,1,c,.05,.15)
+		return h.dead or not h in G.fx.haz
 	if o.k=="line" or o.k=="beam":if st=="light":rotation.y=atan2(o.dir.x,o.dir.z)
 	if out>=0.:
 		out+=dt*(3.2 if not st in["light"] else 6.);if out>=1.:return true

@@ -113,14 +113,17 @@ func tick(dt:float)->bool:
 			"circ","in":
 				f.puff(o.pos,8,c.darkened(.2))
 				for i in 14:var a:=i*TAU/14;f.spark(o.pos+Vector3(cos(a)*o.rad*.8,.1,sin(a)*o.rad*.8),1,c,2.,.4)
-			"line":for i in 10:f.spark(o.pos+o.dir*(o.len*i/10.),2,c,2.,.4)
+			"line":if not o.has("quiet"):for i in 10:f.spark(o.pos+o.dir*(o.len*i/10.),2,c,2.,.4)
 			"cone":for i in 8:var a:=atan2(o.dir.x,o.dir.z)+deg_to_rad(o.ang)*(i/7.-.5);f.spark(o.pos+Vector3(sin(a),.3,cos(a))*o.rad*.8,1,c,2.,.3)
 		if o.has("land"):o.land.call()
 		for x in G.targets():
 			if inside(x.position,x.rad):x.take(o.info,o.pos)
 	if o.has("stay"):
 		for m in meshes:Fx.setp(m,"flash",0.);Fx.setp(m,"k",.8)
-		for x in G.targets():if inside(x.position,x.rad):x.drain(float(o.dps)*dt)
+		if float(o.dps)>0. or o.has("ill") or o.has("slow"):for x in G.targets():if inside(x.position,x.rad):
+			if float(o.dps)>0.:x.drain(float(o.dps)*dt)
+			if o.has("ill") and x==G.player:x.afflict(o.ill[0],o.ill[1],o.ill[2])
+			if o.has("slow") and x==G.player and x.dash_t<=0.:x.mud=maxf(x.mud,.15)
 		return t>w+o.stay
 	for m in meshes:Fx.setp(m,"flash",clampf(.95-(t-w)*6.,0.,1.));Fx.setp(m,"k",clampf(1.-(t-w)*5.,0.,1.))
 	return t>w+.22

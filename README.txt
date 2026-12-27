@@ -1,9 +1,11 @@
 LONG LIVE THE THIEF
-Version 2.4.2, the full game
+Version 2.5, the full game
 
 INSTALL
-1. Right-click the zip file you downloaded and pick "Extract All", then "Extract".
-2. Open the new folder "Long Live the Thief".
+1. Right-click the zip file you downloaded and pick "Properties". If there is a box "Unblock" at the bottom, tick it and click "OK".
+   Windows blocks files that come from the internet, and this keeps it from asking again for the game.
+2. Right-click the zip file again and pick "Extract All", then "Extract".
+3. Open the new folder "Long Live the Thief".
 There is nothing else to install. Do not start the game from inside the zip file.
 If you had an older version, delete its folder. Your saved game is kept somewhere else and still works.
 
@@ -39,15 +41,17 @@ On the map the right stick moves the picture, and a click on it zooms in.
 The line at the bottom of the screen shows what every button does.
 Turn your character with the right stick, or drag them with the mouse.
 
-NEW IN 2.3
-- All roads are drawn new and kept clear. Boss caves are wider, and Afterglow is a desert town.
-- Attacks show what they are: roots, thorns, stones, fire, light, silk and wind.
-- Enemies find their way around houses. People who follow you keep their own place.
-- Many quests are reworked, and both endings have their own pictures.
-- New looks for many people and bosses, from Remy's kerchief to the Loom Mother's legs.
-- 35 new songs. Every area has two that take turns, with quiet in between.
-- Going home opens a portal back to where you were. Beaten bosses leave a door of light out of their lair.
-- In the starless night, five bosses each drop one piece of the Starless weapon. Only that weapon can hurt starless Himothy.
+NEW IN 2.5
+- Your gear matters more: every armor set has its own powers, and the quest box shows what you can make next.
+- Quests are sorted into the main story and side stories.
+- You can hold up your shield at any time, and a small crosshair shows where you aim.
+- Key halves and socket parts lie on the ground for you to pick up.
+- Mining takes 1 to 4 swings. More swings give you more.
+- The Loom Mother, Skyrend and other bosses fight with new moves.
+- Your house opens when the story gives it to you. Gear is changed in the bag.
+- Signs and a short title show when you walk into another area.
+- All 35 songs are at least 6 minutes long, and walking looks softer.
+- The settings have anti-aliasing and 240 pictures a second.
 
 WHAT IS IN IT
 - Six areas, from the Briarwood to the Starfall, with 49 quests and 15 story scenes. Five short quests show you gathering, making gear,
@@ -67,7 +71,8 @@ ON THE SCREEN
 
 THE MAP
 Zoom with the mouse wheel or the plus and minus buttons, and drag it with the mouse. "The land" shows all six areas.
-"Go home" on the map and in the pause menu takes you to your house from anywhere, and back again to where you were.
+"Go home" on the map and in the pause menu takes you to your house from anywhere, and back again to where you were,
+once the story has given you the house.
 If you leave a fight with a boss that way, the boss starts over.
 Towns you have saved are on the same page under "Travel to". That works when you are not in a fight, not in a dungeon
 whose boss still stands, and not in the middle of a quest that keeps you. The page says so when you cannot.
@@ -78,12 +83,13 @@ TOWNS AND YOUR HOUSE
 - Enchanting table: enchantments and sockets after "What Briarback Ate", elements once you own one.
 - All three stand in the open workshop on the main street.
 - Your element adds a little to every hit. Lightning jumps on to enemies close by.
-- In your house, three armor stands hold the gear of your three classes.
+- You change your gear in the bag. At the mirror in your house you can become another class, and the closet stores what you don't need.
 - In your house you can also pick the colors of the roof, the door and the banner. The mark on the map has the same colors.
-- The cart fills up with wood and metal while you are away. The number over it is what waits for you.
+- The cart fills up with wood, metal, hide and cloth while you are away, up to 500 of each. You can use it from every side. The number over it is what waits for you.
 - You can change your perks anywhere outside of a fight.
 
 GATHERING
+A rock or a tree takes 1 to 4 swings, and more swings give you more.
 Trees with an axe mark and rocks with shining ore can be gathered. A small star blinks on them now and then.
 
 IF YOU GO DOWN

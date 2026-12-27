@@ -48,7 +48,7 @@ def song(name,o,out):
                     for t,d,v,k in o['bass']:
                         if t<ln:add(t0+t,min(d,ln-t),'bass',fit(root+7*k,33,46),v*lev)
                 if 'arp' in on:
-                    P=o['arp'];st=bar/len(P['pat'])
+                    P=s.get('arp',o['arp']);st=bar/len(P['pat'])
                     for k in range(int(round(ln/st))):
                         z=P['pat'][k]
                         if z is None:continue

@@ -176,15 +176,24 @@ func _sheet()->ArrayMesh:
 func play(a:String,len:float,loop:=false)->void:act=a;act_t=0.;act_len=len;act_loop=loop
 func stop()->void:act=""
 func hit(dir:Vector3)->void:flinch_v+=dir.rotated(Vector3.UP,-shown_yaw)*9.
+var guard_v:=0.   ## a blow against the shield
+func guard_hit()->void:guard_v=1.
 func dash(kind:String,len:float)->void:dash_kind=kind;dash_t=0.;dash_len=len
 func _cb(a:PackedVector3Array,i:int)->Basis:
 	var r:=i/3;var c:=i%3;var up:=(a[i-3]-a[i]) if r>0 else (a[i]-a[i+3]);var sd:=a[r*3+mini(c+1,2)]-a[r*3+maxi(c-1,0)];return frame(up,sd.cross(up))
+## how loose the walk is: hips and shoulders turn against each other, the chest, the arms and the head follow the step a little late, and starts and stops swing through
+static var flow:=1.
+var sway:=Vector2.ZERO;var sway_v:=Vector2.ZERO;var last_lv:=Vector2.ZERO
+func lz(a_:float,b_:float)->float:return lerpf(a_,b_,flow)
 func tick(dt:float)->void:
 	t+=dt;turn(dt)
 	if act in["sp_spin","sp_scythe"]:rotation.y+=TAU*smoothstep(.16,.70,act_t+dt/act_len)   # one whole turn, blade out
 	var lv:=vel.rotated(Vector3.UP,-shown_yaw)/Bank.U    # units per second, in the figure's own directions
-	var sp:=lv.length();move_w=damp(move_w,clampf(sp/70.,0.,1.),14.,dt);sneak=damp(sneak,1. if want_sneak else 0.,10.,dt);block=damp(block,1. if want_block else 0.,18.,dt);kneel=damp(kneel,1. if want_kneel else 0.,7.,dt)
+	var sp:=lv.length();move_w=damp(move_w,clampf(sp/70.,0.,1.),14.,dt);sneak=damp(sneak,1. if want_sneak else 0.,10.,dt);block=damp(block,1. if want_block else 0.,70. if want_block else 16.,dt);guard_v=damp(guard_v,0.,11.,dt);kneel=damp(kneel,1. if want_kneel else 0.,7.,dt)
 	lean_v=lean_v.lerp(Vector2(lv.x,lv.z)/140.,1.-exp(-9.*dt))
+	var dlv:=Vector2(lv.x,lv.z)-last_lv;last_lv=Vector2(lv.x,lv.z);sway_v-=dlv.limit_length(90.)*.030*flow;var ns:=clampi(ceili(dt/.02),1,8)
+	for _i in ns:sway_v+=(-sway*130.-sway_v*12.)*dt/ns;sway+=sway_v*dt/ns
+	sway=sway.limit_length(.30)
 	var mdir:=lv/sp if sp>4. else Vector3(0,0,1)
 	# the hips turn toward the way it walks, and walks backward when that is shorter
 	var ma:=atan2(mdir.x,mdir.z) if sp>4. else 0.
@@ -195,10 +204,10 @@ func tick(dt:float)->void:
 	flinch_v+=(-flinch*220.-flinch_v*20.)*dt;flinch+=flinch_v*dt
 	# hips
 	# walking: tallest over the standing leg. running: sinks a little into each step, tallest between two steps
-	var bob:=lerpf(cos((phase*2.-duty)*TAU)*.7,-cos((phase*2.-.30)*TAU)*1.05,fast)*move_w;var br:=sin(t*2.1)*.35*(1.-move_w);var crouch:=sneak*3.4+block*2.3+move_w*.25-.9
+	var bob:=lerpf(cos((phase*2.-duty)*TAU)*lz(.7,1.05),-cos((phase*2.-.30)*TAU)*lz(1.05,1.75),fast)*move_w;var br:=sin(t*2.1)*.35*(1.-move_w);var crouch:=sneak*3.4+block*2.3+move_w*.25-.9
 	var rl:=0.   # how far it is curled up in a roll
 	if dash_t>=0. and dash_kind=="roll":var q:=dash_t+dt/dash_len;rl=ease3(q/.30)*(1.-ease3((q-.62)/.38))
-	var hip:=Vector3(sin(phase*TAU)*.55*move_w,P[ix.hips].y+.5-crouch+bob+br*.4,0.)
+	var hip:=Vector3(sin(phase*TAU)*lz(.55,.95)*move_w,P[ix.hips].y+.5-crouch+bob+br*.4,0.)
 	hip.x+=flinch.x*.12;hip.z+=flinch.z*.12
 	hip.y=lerpf(hip.y,13.,rl);var k:=ease3(kneel);hip.y=lerpf(hip.y,10.4,k);hip.z=lerpf(hip.z,-1.,k);seat_w=damp(seat_w,1. if seat>0. else 0.,7.,dt);var sk_:=ease3(seat_w);hip.y=lerpf(hip.y,(seat if seat>0. else 11.)+2.6,sk_)
 	# running move
@@ -218,12 +227,12 @@ func tick(dt:float)->void:
 	var ty:float=lerpf(lerpf(base.y,bl.y,b),key.y,act_w);var tp:float=lerpf(lerpf(base.p,bl.p,b),key.p,act_w);var tz:float=key.get("z",0.)*act_w;var tc:float=key.get("c",0.)*act_w
 	var kk:=1.-exp(-38.*dt);hR=hR.lerp(tR,kk);hL=hL.lerp(tL,kk);dR=dR.lerp(td,kk);nR=nR.lerp(tn,kk);dL=dL.lerp(te,kk);c_yaw=lerpf(c_yaw,ty,kk);c_lean=lerpf(c_lean,tp,kk)
 	hip.z+=tz;hip.y-=tc
-	var swing:=sin(phase*TAU)*move_w
-	var pB:=Basis(Vector3.UP,tw*.75+deg_to_rad(c_yaw)*.35+swing*.17)*Basis(Vector3.RIGHT,lean_v.y*.05+sneak*.12+rl*.35)*Basis(Vector3.BACK,-lean_v.x*.07+cos(phase*TAU)*.055*move_w)
+	var swing:=sin(phase*TAU)*move_w;var late:=sin((phase-.045*flow)*TAU)*move_w;var free_:=1.-act_w*.8
+	var pB:=Basis(Vector3.UP,tw*.75+deg_to_rad(c_yaw)*.35+swing*lz(.17,.27))*Basis(Vector3.RIGHT,lean_v.y*lz(.05,.08)+sway.y*.5+sneak*.12+rl*.35)*Basis(Vector3.BACK,-lean_v.x*.07-sway.x*.5+cos(phase*TAU)*lz(.055,.095)*move_w)
 	var chestp:=hip+pB*(P[ix.chest]-P[ix.hips])
-	var cB:=Basis(Vector3.UP,deg_to_rad(c_yaw)+tw*.15-swing*.30*(1.-act_w*.8))*Basis(Vector3.RIGHT,deg_to_rad(c_lean)+lean_v.y*.09+rl*1.05+sneak*.34+k*.28-flinch.z*.035+br*.02+cos((phase*2.-.18)*TAU)*.035*move_w)*Basis(Vector3.BACK,-lean_v.x*.12+flinch.x*.035-cos((phase-.06)*TAU)*.045*move_w)
-	var headp:=chestp+cB*(P[ix.head]-P[ix.chest])
-	head_y=lerpf(head_y,look_at_y,.09);var hB:=Basis(Vector3.UP,deg_to_rad(c_yaw)*.25-swing*.05+head_y)*Basis(Vector3.RIGHT,-(.30 if brim else .19)+deg_to_rad(c_lean)*.2+lean_v.y*.02+cos((phase*2.-.34)*TAU)*.03*move_w+rl*1.5+k*.5-flinch.z*.05+sin(t*2.1+.7)*.012+sin(t*7.)*.03*talk)*Basis(Vector3.BACK,sin(t*.9)*.02+cos((phase-.12)*TAU)*.02*move_w-lean_v.x*.05+sin(t*4.3)*.03*talk)
+	var cB:=Basis(Vector3.UP,deg_to_rad(c_yaw)+tw*.15-late*lz(.30,.47)*free_)*Basis(Vector3.RIGHT,deg_to_rad(c_lean)+lean_v.y*lz(.09,.15)*lz(1.,free_)+sway.y+rl*1.05+sneak*.34+k*.28-flinch.z*.035+br*.02+cos((phase*2.-.22)*TAU)*lz(.035,.075)*move_w)*Basis(Vector3.BACK,-lean_v.x*lz(.12,.17)-sway.x+flinch.x*.035-cos((phase-.08)*TAU)*lz(.045,.085)*move_w)
+	var headp:=chestp+cB*(P[ix.head]-P[ix.chest])+Vector3(0,cos((phase*2.-.52)*TAU)*.38*flow*move_w,0)
+	head_y=lerpf(head_y,look_at_y,1.-exp(-5.7*dt));var hB:=Basis(Vector3.UP,deg_to_rad(c_yaw)*.25-sin((phase-.09)*TAU)*lz(.05,.10)*move_w+head_y)*Basis(Vector3.RIGHT,-(.30 if brim else .19)+deg_to_rad(c_lean)*.2+lean_v.y*.02-sway.y*.6+cos((phase*2.-.42)*TAU)*lz(.03,.065)*move_w+rl*1.5+k*.5-flinch.z*.05+sin(t*2.1+.7)*.012+sin(t*7.)*.03*talk)*Basis(Vector3.BACK,sin(t*.9)*.02+cos((phase-.16)*TAU)*lz(.02,.055)*move_w-lean_v.x*.05+sway.x*.5+sin(t*4.3)*.03*talk)
 	g[ix.root]=Transform3D();g[ix.hips]=Transform3D(pB,hip);g[ix.chest]=Transform3D(cB,chestp);g[ix.head]=Transform3D(hB,headp)
 	# legs
 	var feet:=[Vector3.ZERO,Vector3.ZERO]
@@ -388,7 +397,9 @@ func rest_pose()->Dictionary:
 	for n in["r","l","d","n","e"]:o[n]=(a[n] as Vector3).lerp(r[n],m)
 	o.y=lerpf(a.y,r.y,m);o.p=lerpf(a.p,r.p,m)
 	var br:=sin(t*2.1);o.r+=Vector3(0,br*.28,0)*(1.-m);o.l+=Vector3(0,sin(t*2.1-.5)*.28,0)*(1.-m)
-	var sw:float=r.get("sw",1.)*m*lerpf(1.,.4,sneak);o.r+=Vector3(0,absf(s)*.9,-s*7.2)*sw;o.l+=Vector3(0,absf(s)*.9,s*7.2)*sw*float(r.get("swl",1.))
+	var sw:float=r.get("sw",1.)*m*lerpf(1.,.4,sneak);var s2:=sin((phase-.055*flow)*TAU);var up:=lz(.9,2.3);var am:=lz(7.2,8.4)   # the arm in front comes up and in, the one behind stays low
+	o.r+=Vector3(maxf(-s2,0.)*1.5*flow,maxf(-s2,0.)*up+maxf(s2,0.)*.8,-s2*am)*sw;o.l+=Vector3(-maxf(s2,0.)*1.5*flow,maxf(s2,0.)*up+maxf(-s2,0.)*.8,s2*am)*sw*minf(1.6,float(r.get("swl",1.)))
+	if sw<.3*m:o.r+=Vector3(0,cos((phase*2.-.30)*TAU)*.55,0)*flow*m;o.l+=Vector3(0,cos((phase*2.-.30)*TAU)*.55,0)*flow*m
 	var dip:float=float(r.get("dip",0.))*m*s;o.d=(o.d+Vector3(0,-dip+(sneak*.42 if weapon=="sword" else 0.),0)).normalized();o.e=(o.e+Vector3(0,dip,0)).normalized()
 	if talk>.01 and weapon=="":o.r+=Vector3(2,3+sin(t*5.)*1.5,4)*talk
 	return o

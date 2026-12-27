@@ -46,6 +46,7 @@ def spider(P_,M0,name):
             far=max((e for _,e in more),key=lambda e:np.linalg.norm(e-b),default=f)
             if np.linalg.norm(far-b)<=np.linalg.norm(f-b)+1:break
             f=far
+        if name=='loom-mother' and (a[2]>5 or f[1]>6):continue   # her arms and the frame on her back do not walk
         J['S%d'%i]=(a,b,2.);J['S%db'%i]=(b,f,2.);own[id(p)]='S%d'%i
         for q in P_:
             if id(q) in own:continue

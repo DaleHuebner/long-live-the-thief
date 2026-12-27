@@ -11,8 +11,8 @@ static func dropped_by(k:String)->Array:
 	for s in DB.foe:if int(DB.foe[s].a)==a and not DB.foe[s].has("mech") and (s in G.CLOTH_FOES)==(k[0]=="c"):o.append("the "+DB.foe[s].n)
 	return o
 static func in_cart(k:String)->int:   ## how many of it wait in the cart of its town
-	if not k[0] in["m","w"] or not G.S.towns.has(k.substr(1)):return 0
-	G.town_gather();return int(G.S.towns[k.substr(1)].n)
+	if not k[0] in["m","w","h","c"] or not G.S.towns.has(k.substr(1)):return 0
+	G.town_gather();return G.cart_of(k)
 static func cart_text(k:String)->String:
 	var n:=in_cart(k);return "" if n<1 else " %d %s in the cart in %s."%[n,"waits" if n==1 else "wait",DB.TOWNS[int(k.substr(1))]]
 ## one line for a material you are short of
@@ -113,8 +113,11 @@ const FX:={
 	"tied":["Tied up",Color("e8f4ff"),"A net of silk holds you and pulls you in. Every press of attack or dodge tears one layer off.","The nets of the Loom Mother and of Skyrend.","Tied up: press attack to tear the silk, layer by layer."],
 	"leeched":["Leeched",Color("a0f0e0"),"It drinks your health and heals itself with it. Get away from it, or beat it first.","The Soul Leech.","Leeched: walk away from it to break the light between you."],
 	"silent":["Silent set",Color("a8a0b8"),"The power of your full set does not work. Five hits on the boss bring it back.","The Void Regent.","Silent set: the power of your full set is gone for now."],
-	"quick":["Quick",GOOD,"You attack 10% faster for 8 seconds.","Your own full Ranged set, after a dodge.","Quick: you attack 10% faster for 8 seconds."],
-	"hitback":["Hit Back",GOOD,"Your next attack does 25% more damage.","Your own full Melee set, after you block or take a hit.","Hit Back: your next attack does 25% more damage."],
+	"quick":["Quick",GOOD,"You attack 5% faster for 4 seconds.","Five pieces of Leaf Me Alone, after a dodge.","Quick: you attack 5% faster for 4 seconds."],
+	"hitback":["Hit Back",GOOD,"Your next hit does 10% more damage.","Five pieces of Oh Deer, after a block.","Hit Back: your next hit does 10% more damage."],
+	"pois":["Poisoned",Color("9ade6a"),"It takes a little health every moment, and nothing heals you until it is gone. The flask has to wait.","The green gas of the Hollow Stag.","Poisoned: nothing heals you until it wears off."],
+	"burn":["On fire",Color("ff9a4a"),"It takes health every moment. A dodge puts it out.","The fire of Skyrend.","On fire: dodge to put it out."],
+	"cold":["Slowed",Color("9fe0ff"),"You walk more slowly for a moment.","The ice of Gravelmane.","Slowed: ice makes you walk more slowly for a moment."],
 	"poison":["Poison",Color("7ad05a"),"Hurts for 3 seconds, ignores defense, and stops all healing.","Your Poison element.",""],
 	"fire":["Burning",Color("ff9a4a"),"Hurts for 2 seconds. Shields take a quarter more damage.","Your Fire element.",""],
 	"ice":["Slowed",Color("9fe0ff"),"Moves 20% slower for a moment.","Your Ice element, and some perks and enchantments.",""],
@@ -124,7 +127,7 @@ const FX:={
 	"shield":["Shield",Color("bfe8ff"),"The light line over the health bar. It has to go before the health does.","Some unique enemies and bosses have one.",""],
 	"riposte":["Riposte",Color("c8a0ff"),"It glows violet and waits. A hit now comes back to you, so hold back until the glow is gone.","Bosses who fight with a blade.",""],
 }
-const FX_YOU:=["hazy","cursed","marked","stuck","pulled","tied","leeched","silent","quick","hitback"]
+const FX_YOU:=["hazy","cursed","marked","stuck","pulled","tied","leeched","silent","pois","burn","cold","quick","hitback"]
 const FX_FOE:=["poison","fire","ice","lightning","stun","asleep","shield","riposte"]
 ## what is on you right now: [key, number behind the name]
 static func on_you()->Array:
@@ -136,8 +139,9 @@ static func on_you()->Array:
 	if P.pull_t>0. and is_instance_valid(P.pull_src):o.append(["pulled",""])
 	if G.player.web>0:o.append(["tied",""])
 	if G.set_off and G.full_set()==G.S.cls:o.append(["silent",""])
+	for k in P.sick:o.append([{"poison":"pois","fire":"burn","ice":"cold"}[k],"%d s"%ceili(P.sick[k][0])])
 	if P.quick>0.:o.append(["quick","%d s"%ceili(P.quick)])
-	if P.hitback and G.full_set()=="melee" and G.S.cls=="melee" and not G.set_off:o.append(["hitback",""])
+	if P.hitback and P.Powers.on(P,"melee",1):o.append(["hitback",""])
 	return o
 static func first(k:String)->void:   ## one line the very first time, once in a story
 	var T:Dictionary=G.S.get("told",{})

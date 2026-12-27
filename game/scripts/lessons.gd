@@ -21,7 +21,7 @@ func add_to(quest)->void:
 		{"map":"broken_trees","text":"Go for a walk to the Broken Trees.","fn":walk_,"open":true},
 		{"map":"in_home","text":"Come home the quick way.","fn":home_,"open":true,"way":"Open the map and press Go home. It works from anywhere."}]})
 	_after("r1",{"id":"t4","title":"Small Jobs","area":2,"pts":50,"give":{"w2":15,"m2":15},"steps":[
-		{"map":"bellridge","text":"Look at the notice board with Claire.","fn":board,"open":true},
+		{"map":"bellridge","text":"Look at the notice board with Doug.","fn":board,"open":true},
 		{"map":"bellridge","text":"Empty the cart in Bellridge.","fn":travel_,"open":true}]})
 	_after("r7",{"id":"t5","title":"Two Kinds of Light","area":2,"pts":50,"steps":[
 		{"map":"bellridge","text":"Try your other element at the enchanting table.","fn":element,"open":true}]})
@@ -73,7 +73,7 @@ func gather_()->void:
 		for g in G.world.get_children():
 			if g is Gatherable and g.here and (g.tree and w<2 or not g.tree and m<2):var l:float=g.position.distance_to(G.player.position);if l<d:d=l;b=g.position
 		q.mk=b;t0+=1;await q.f()
-	q.note="";q.remove_meta("lesson");G.ui.toast("You get five from each. Enemies drop hide and cloth for armor.")
+	q.note="";q.remove_meta("lesson");G.ui.toast("Some take one swing and some take four. The more swings, the more you get. Enemies drop hide and cloth for armor.")
 func cart()->void:
 	var T:Dictionary=G.S.towns.get("1",{"n":0.,"t":Time.get_unix_time_from_system()});G.S.towns["1"]=T;if not q.passed("full"):q.ck["full"]=true;T.n=maxf(float(T.n),60.);Fill.cart_(1)
 	var n=q.npc("singer","carol",G.world.spot("cart")+Vector3(2.6,0,1.8),-.5);q.obj("Talk to Carol at the town cart.",n);n.set_meta("mute",true);await q.use(n,"Talk to Carol")
@@ -112,11 +112,11 @@ func walk_()->void:await q.wait(.8);G.ui.toast("Far enough. Now try the quick wa
 func home_()->void:await q.wait(1.);await q.say(["|You're home. The light sets you down right inside the door.","|This works from anywhere, even from a fight you're losing. The light stays open next to you here. Step into it, and you're back where you were."])
 # ---------------------------------------------------------------- Small Jobs
 func board()->void:
-	var n=q.npc("miner","claire",G.world.spot("board")+Vector3(2.4,0,1.6),.4);q.obj("Talk to Claire at the notice board.",n);n.set_meta("mute",true);await q.use(n,"Talk to Claire")
-	await q.say(["claire|This is our notice board. When somebody in town needs help with something, they leave a note here.","claire|They're small jobs, and they pay in metal, wood, hide or cloth. Take one, and finish it whenever you like."]);n.remove_meta("mute")
+	var n=q.npc("miner","doug",G.world.spot("board")+Vector3(2.4,0,1.6),.4);q.obj("Talk to Doug at the notice board.",n);n.set_meta("mute",true);await q.use(n,"Talk to Doug")
+	await q.say(["doug|This is our notice board. When somebody in town needs help with something, they leave a note here.","doug|They're small jobs, and they pay in metal, wood, hide or cloth. Take one, and finish it whenever you like."]);n.remove_meta("mute")
 	if G.S.jobs.is_empty():q.obj("Take a job from the notice board.","board");await _until("board",func():return not G.S.jobs.is_empty())
 	while G.ui.screen!="":await q.f()
-	await q.say(["claire|That's our cart over there. We put metal and wood into it for you while you were gone, and it fills up again by itself. Go and empty it.","claire|You don't have to walk all the way back to Starbrook. Open the map, and you can travel to any town you saved. Your light does the rest."])
+	await q.say(["doug|That's our cart over there. We put metal and wood into it for you while you were gone, and it fills up again by itself. Go and empty it.","doug|You don't have to walk all the way back to Starbrook. Open the map, and you can travel to any town you saved. Your light does the rest."])
 	G.ui.toast("%s: pick which quest the arrow follows."%_key("quest"))
 func travel_()->void:
 	var T:Dictionary=G.S.towns.get("2",{"n":0.,"t":0.});T.n=maxf(float(T.n),40.);Fill.cart_(2)

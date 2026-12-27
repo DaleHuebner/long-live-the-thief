@@ -1,0 +1,4 @@
+#!/bin/bash
+# bosses.sh cls... : every boss once with the gear of its area; time, health left, script errors
+B="old-briarback:8:1 thistle-queen:10:1 hollow-stag:12:1 cragjaw:15:2 mist-widow:18:2 gravelmane:20:2 loom-mother:27:3 tungsten-warden:29:3 skyrend:30:3 pale-hunter:36:4 captain-nullblade:38:4 void-regent:40:4 sunspear:46:5 emberweaver:47:5 solmarch:49:5 star-eater:50:6 fallen-titan:50:6 himothy:50:6"
+for c in $@;do for b in $B;do echo $b:$c;done;done | xargs -P ${J:-3} -I{} bash -c 'IFS=: read f l g c <<< "{}"; r=$(timeout 100 /home/user/godot/bin/Godot_v4.8-stable_linux.x86_64 --headless --fixed-fps 60 --path ${P:-/home/user/game} --audio-driver Dummy -- --test=arena --foe=$f --lv=$l --gear=$g --cls=$c --max=240 2>&1); echo "$f $c: $(echo "$r" | grep "won\| KO\|time over\|no foe" | head -1) $(echo "$r" | grep "SCRIPT" | sort | uniq -c | head -2 | tr "\n" ";")"'

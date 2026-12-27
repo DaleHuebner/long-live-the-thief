@@ -19,7 +19,7 @@ func quests(quest)->Array:
 	]
 func talk()->Dictionary:
 	return {
-	"claire":[["","I'm Claire Bell, and I run the mine. If you ever get lost up here, follow the low bell. That one's mine."],["r1","Five people are sleeping in their own beds tonight because of you. Bellridge won't forget that.","The rocks that shine have the best metal in them. Hit them cleanly, and you can hear them ring."],["r2","So the fight between the camps was your doing? Good. While they're busy with each other, they leave my miners alone."],["r4","You climbed Cragjaw's cliff and came back in one piece? Sit down and eat something. You've earned it."],["b2_done","Put your hand on the ground. Do you feel that hum? I've worked in this mountain for thirty years, and it has never done that before."]],
+	"claire":[["","I'm Doug Bellows, and I run the mine. If you ever get lost up here, follow the low bell. That one's mine."],["r1","Five people are sleeping in their own beds tonight because of you. Bellridge won't forget that.","The rocks that shine have the best metal in them. Hit them cleanly, and you can hear them ring."],["r2","So the fight between the camps was your doing? Good. While they're busy with each other, they leave my miners alone."],["r4","You climbed Cragjaw's cliff and came back in one piece? Sit down and eat something. You've earned it."],["b2_done","Put your hand on the ground. Do you feel that hum? I've worked in this mountain for thirty years, and it has never done that before."]],
 	"pike":[["r1","I'm Pike. I was the one closest to the edge. I really thought it was our bell. One more step, and I would have been gone."],["r5","My grandmother used to bring milk to the old shrines. She said somebody was standing guard there, and that nobody ever thanked them."]],
 	"stone":[["r1","People call me Stone. I don't talk much. But thank you for bringing me home.","Hm."],["b2_done","The mountain is making a sound. All my life I wanted to hear it speak. Now I wish it would stop."]],
 	"greta":[["r1","I'm Greta. I sort the ore up at the mine. I've lived here all my life, and in that fog I couldn't even find my own street."],["r3","There's an old wolf up on the slope. My father used to feed him, and he never hurt any of us."],["r6","So the woman in the village under the fog was real. We always told our children that she was only a story."]],
@@ -43,7 +43,7 @@ func bell()->void:
 			if not used.has(s) and P.position.distance_to(W.spot(s))<4.5:used[s]=true;G.ui.toast("There's no bell here, only creatures that copy its sound. It's a trap!");q.fight([["fog-caller",W.spot(s)+Vector3(2.5,0,-1.5)],["fog-caller",W.spot(s)+Vector3(-2.5,0,-1.5)]])
 		await q.f()
 	q.remove_meta("goal");q.note="";q.mk=null;q.scene_on();var cl=q.npc("miner","claire",walkable(at+Vector3(1.8,0,1.6)),0.);await q.you_to(cl.position+Vector3(1.4,0,1.4),cl);G.audio.play("gong",-2.)
-	await q.say(["claire|Thank goodness, you followed the right bell. I'm Claire. I run the mine here in Bellridge.","claire|Five of my miners are lost in this fog. There are creatures out there that copy the sound of my bell, and they're leading my people toward the cliff.","claire|I have to stay here and keep ringing so they can find their way back. Can you go out there and bring them to me?"]);var c=await q.ask([],["I'll find them.","How do I find my way back?"])
+	await q.say(["claire|Thank goodness, you followed the right bell. I'm Doug. I run the mine here in Bellridge.","claire|Five of my miners are lost in this fog. There are creatures out there that copy the sound of my bell, and they're leading my people toward the cliff.","claire|I have to stay here and keep ringing so they can find their way back. Can you go out there and bring them to me?"]);var c=await q.ask([],["I'll find them.","How do I find my way back?"])
 	await q.say(["claire|Thank you. Stay away from the edge, and only trust the low bell. That one's mine." if c==0 else "claire|Follow the low bell. That one's mine, and it always leads back here. And please, stay away from the edge."]);q.scene_off()
 	var ids:=["pike","greta","dell","hob","stone"];var L:=["Is that the edge? I almost walked right off it!","I thought it was my mother calling me.","I only wanted to go home. This isn't the way, is it?","That's a long way down. Thank you for stopping me.","Thank you. I'll follow you."];var M:=[]
 	for k in 5:
@@ -155,18 +155,20 @@ func cragjaw()->void:
 		q.mk="boss"
 		while P.position.distance_to(W.spot("boss"))>14.:await q.f()
 		on[0]=false;q.mark_here("top","c4")
-	await q.boss("cragjaw","boss",{"say":["|The top of the cliff is one huge nest. In the middle sits Cragjaw, and it is sorting stones by size.","|It has seen you. It picks up the biggest stone it has."],"at_half":"It's throwing faster now. Keep moving!"});q.won("m2a");var S:Array=W.props.filter(func(p):return is_instance_valid(p) and p.get_meta("n")=="stoneh" and p.position.distance_to(W.spot("boss"))<14.);var at:Vector3=S[0].position if S.size()>0 else W.spot("boss");q.obj("Search the nest for the key.",at);await q.use(at,"Look at the stones",2.4);q.scene_on()
-	await q.say(["|Some of these stones didn't come from the mountain. Long ago, somebody carved the same word into each of them.","|The word is HOLD.","|Under the last stone lies half of the black key.","|There are three old shrines up in the snow, and all of them are broken. The stones must have come from there."]);q.key_half(2,"l");await q.wait(1.8)
-	for s in S:G.fx.rise(s.position,10,Color("d0d8e0"),.4);W.drop_prop(s)
-	G.ui.toast("You take the carved stones with you. They're heavier than they look.");q.scene_off()
+	await q.boss("cragjaw","boss",{"say":["|The top of the cliff is one huge nest. In the middle sits Cragjaw, and it is sorting stones by size.","|It has seen you. It picks up the biggest stone it has."],"at_half":"It's throwing faster now. Keep moving!"});q.won("m2a");var S:Array=W.props.filter(func(p):return is_instance_valid(p) and str(p.get_meta("n")).begins_with("holdst"));var ne=W.find("nest");var at:Vector3=(ne.position if ne else W.spot("boss"))+Vector3(0,0,1.9)
+	for s in S:var g:MeshInstance3D=W.glow(s.position.x,s.position.z+.3,1.9,Color("ffe0a0"));q.temp.append(g)
+	q.obj("Look at the carved stones in Cragjaw's nest.",at);await q.use(at,"Look at the carved stones",2.6);q.scene_on();P.face(Vector3(0,0,-1));q.cam(at-Vector3(0,0,1.6));await q.wait(.7)
+	await q.say(["|Three carved stones stand in the nest. They don't come from this mountain. Cragjaw must have found them somewhere and carried them up here.","|A long time ago, somebody carved the same word into each of them. The word is HOLD.","|There are three old shrines up in the snow, and all of them are broken. These must be the missing stones."])
+	for s in S:G.audio.play("roll",-8.);G.fx.rise(s.position,14,Color("ffe0a0"),.4);W.drop_prop(s);await q.wait(.35)
+	await q.say(["|You take the carved stones with you. Something black was hidden under the last one."]);await q.key_drop(2,"l",at-Vector3(0,0,1.5),"Pick up the half of the black key.");await q.wait(1.8)
 # ---------------------------------------------------------------- Hold It Together
 func shrines()->void:
 	var W=G.world;var P:=G.player;var L:=[];var st=W.spot("start")
-	for i in 3:var s=q.prop("stoneh",walkable(st+Vector3(1.+i*1.6,0,-2.2+(i%2)*.7)),0.,.72,true);s.set_meta("h",.62);L.append(s)
-	q.mk=st;await q.near(st,9.);await q.say(["|Three old shrines stand in the snow. Each one has a hole where a stone is missing.","|The closer you get, the harder the stones pull toward them. Somebody built these shrines to keep something in its place."]);var M:=[
-		["carver1",["carver1|There. The last stone is in, and it's still shut down there. That's all I wanted. Now I can rest.","carver1|I should write down everything I know for the next one. But it's getting dark, and only one word really matters. Hold."],[["fog-caller",Vector3(5,0,-2)],["crag-spitter",Vector3(-5,0,-3)]]],
-		["carver2",["carver2|They call me a thief. Before that I had a mill, and a son, and a yellow dog.","carver2|My son asked me if it's heavy. I told him: It's not that heavy. You get used to it. That was a lie, but it helped us both."],[["crag-spitter",Vector3(5,0,2)],["fog-caller",Vector3(-5,0,2)],["crag-spitter",Vector3(0,0,-6)]]],
-		["carver3",["carver3|I held on for eleven years, and now my strength is gone. To whoever has to do this after me: I'm sorry.","carver3|They will tell you that nobody stood here before you. Don't believe them."],[["fog-caller",Vector3(5,0,1)],["fog-caller",Vector3(-5,0,1)],["crag-spitter",Vector3(0,0,-6)]]]]
+	for i in 3:var s=q.prop("holdst%d"%i,walkable(st+Vector3(1.+i*1.6,0,-2.2+(i%2)*.7)),0.,.72,true);s.set_meta("h",.62);L.append(s)
+	q.mk=st;await q.near(st,9.);await q.say(["|Three old shrines stand in the snow. Each one has a hole where a stone is missing.","|The closer you get, the harder the stones pull toward them. They want to go back to where they belong."]);var M:=[
+		["carver1",["|The mended shrine begins to glow. In its light you can see a memory. It shows the person who guarded this place long ago.","carver1|I was the first to guard this place. Something terrible is locked under this mountain, and it must never get out.","carver1|I can't stay forever. Whoever comes after me: put your strength into the stone, and hold."],[["fog-caller",Vector3(5,0,-2)],["crag-spitter",Vector3(-5,0,-3)]]],
+		["carver2",["|The second shrine shows you the next guardian, many years later.","carver2|I was a miller, and I had a little boy. When the first guardian died, somebody had to take over. So I came up here.","carver2|It takes magic to keep it locked, and I took all I could find. That's why they call me a thief. I never told them what it was for."],[["crag-spitter",Vector3(5,0,2)],["fog-caller",Vector3(-5,0,2)],["crag-spitter",Vector3(0,0,-6)]]],
+		["carver3",["|The last shrine shows the third guardian. He looks very tired.","carver3|I held it for eleven years, and now I'm too weak to go on.","carver3|If you can hear me, you carry magic too. One day somebody will ask you to do this. Don't do it alone."],[["fog-caller",Vector3(5,0,1)],["fog-caller",Vector3(-5,0,1)],["crag-spitter",Vector3(0,0,-6)]]]]
 	for i in 3:
 		var sh=W.find("shrineb",W.spot("sh%d"%(i+1)).x,W.spot("sh%d"%(i+1)).z,7.);var at:Vector3=sh.position if sh else W.spot("sh%d"%(i+1));q.note="Shrines: %d of 3"%i;q.obj("Carry a stone to the broken shrine.");var am:=[false]
 		q.every(func(_d):
@@ -178,13 +180,13 @@ func shrines()->void:
 		if sh:W.drop_prop(sh)
 		var ns=q.prop("shrine",at,0.,1.,true);G.audio.play("temper");G.fx.rise(at,40,Color("bfe8ff"),1.,2.4);q.scene_on();q.cam(at);P.face(at-P.position);await q.wait(.8);await memory(M[i][0],at+Vector3(1.7,0,.8),M[i][1])
 		if i==2:
-			await q.wait(.5);await q.say(["|People have stood guard here, one after the other, for hundreds of years. But none of them said what they were guarding.","|It's very quiet now. Then you notice that somebody is standing behind you."]);await hunter(P.position+Vector3(-5.5,0,-4.5),["|It's the pale figure from the thorn garden. It has followed you all the way up here.","|You take one step toward it, and it's gone. It didn't even leave footprints."])
+			await q.wait(.5);await q.say(["|All three of them carried magic, just like you, and people called them thieves. They took turns to keep something locked up under this mountain, and each of them did it alone.","|Now the seals carry the mark of the Void Regent. Is he guarding something, too? Or did he take it all for himself?","|It's very quiet now. Then you notice that somebody is standing behind you."]);await hunter(P.position+Vector3(-5.5,0,-4.5),["|It's the pale figure from the thorn garden. It has followed you all the way up here.","|You take one step toward it, and it's gone. It didn't even leave footprints."])
 		q.scene_off()
 	q.note=""
 # ---------------------------------------------------------------- Three Lanterns
 func lanterns()->void:
 	var W=G.world;var P:=G.player;G.ui.fog=.86;await q.wait(.6);q.obj("Light the three lanterns to thin the fog.");G.ui.toast("Something big is hunting you in the fog. It can't see you, but it can smell you.");var lit:=[0]
-	q.every(func(_d):if G.boss==null:G.ui.fog=move_toward(G.ui.fog,[.86,.66,.46,.24][lit[0]],.006))
+	q.every(func(_d):if G.boss==null:G.ui.fog=move_toward(G.ui.fog,[.86,.66,.46,.24][lit[0]],.36*_d))
 	var hunt:=func(p:Vector3):
 		var a:=randf()*TAU;var E=q.fight([["ridge-bear",walkable(p+Vector3(cos(a)*9.,0,sin(a)*7.),.8)]]);G.audio.play("roar",-9.)
 		for e in E:e.home=P.position;var w:Variant=weakref(e);q.every(func(_d):var b:Variant=w.get_ref();if b and b.alive():b.home=P.position)
@@ -196,8 +198,8 @@ func lanterns()->void:
 			W.prop("lanternl",at.x,at.z,0.,1.,true);W.glow(at.x,at.z,5.,Color("ffcf80"),.04,.55);lit[0]+=1;G.audio.play("enchant");G.fx.rise(at,24,Color("ffcf80"),.4,2.)
 			if lit[0]<3:hunt.call(at)])
 	await q.each(T,"Lanterns",2.2);q.obj("The fog is thinner now. Someone is standing in the middle of the village.","boss")
-	await q.boss("mist-widow","boss",{"say":["widow|Who is lighting lamps in my village? Put them out! I have kept it dark here for forty years!","widow|Everyone else is gone, because it saw their lights and it was hungry. I'm the last one. It can't eat what it can't see!"],"at_half":"The fog is closing in. Stay near her, or you'll lose her!"});q.won("m2b");q.scene_on()
-	await q.say(["widow|You broke my fog, and you never even asked me what took the others.","widow|Nobody ever asks. They think I'm a mad old woman, and all they want is the key."]);q.key_half(2,"r");await q.wait(2.);q.scene_off()
+	await q.boss("mist-widow","boss",{"stay":"widow","say":["widow|Who lit those lanterns? Put them out! I've kept this village dark for forty years!","widow|Something came at night and took everyone else who lived here. It follows the light. I put out every lamp, and it never found me."],"at_half":"The fog is closing in. Stay near her, or you'll lose her!"});q.won("m2b");q.scene_on()
+	await q.say(["widow|You broke my fog, and you never even asked me what I was hiding from.","widow|Nobody ever asks. They think I'm just a crazy old woman. Take your key and go."]);await q.key_drop(2,"r",q.fell,"Pick up the half of the black key.");await q.wait(1.8)
 func tables()->void:
 	var W=G.world;var P:=G.player;q.scene_on();var f0:=.35;G.ui.fog=f0
 	for k in 60:G.ui.fog=lerpf(f0,0.,k/59.);await q.wait(.03)

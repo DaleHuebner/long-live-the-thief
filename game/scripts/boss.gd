@@ -5,12 +5,13 @@ var mt:=7.;var in_mech:=false;var star:=false;var center:=Vector3.ZERO;var arena
 var riposte:=false;var fakes:=[];var fake_of:Boss;var mine:=[];var fogv:=0.;var third:=8.;var lamps:=[]
 var pillars_used:=[]
 var immune:=false
+var dts:=.0166   ## the time of the last step, for loops that wait for tock
 var kw:=1.25   ## every warning and every pause of a big move is this much longer than it was first written
 const BEAM:=4.8  ## seconds a swinging beam takes to go around: close to the boss you can walk along with it
 func setup(s:String,level:int,p:Vector3)->Enemy:
 	super.setup(s,level,p);var a:int=d.a;star=G.S.night and G.S.starless
 	if star:a=DB.tier(maxi(1,lv))   # they grow with the class you play
-	maxhp=(DB.BH if d.boss else DB.MBH)[a]*(1.5 if star else 1.);dmgv=DB.BHIT[a]*(1.25 if star else 1.);hp=maxhp;center=p;set_meta("def",DB.BDEF[a]);set_meta("miss",(DB.SMISS if star else DB.MISS)[a]);st="wait";kw=(1.08 if star else 1.25)*float(G.set_warn);d=d.duplicate();return self
+	maxhp=(DB.BH if d.boss else DB.MBH)[a]*(1.5 if star else 1.)*float(d.get("tough",1.));dmgv=DB.BHIT[a]*(1.25 if star else 1.);hp=maxhp;center=p;set_meta("def",DB.BDEF[a]);set_meta("miss",(DB.SMISS if star else DB.MISS)[a]);st="wait";kw=(1.08 if star else 1.25)*float(G.set_warn);d=d.duplicate();return self
 func begin()->void:
 	st="chase";cd=1.2;mt=6.;G.boss=self;var again:=fell()
 	if again>0:G.ui.toast("You know how this one fights now. It hurts you %d%% less."%(again*10))
@@ -22,9 +23,11 @@ func wait(s:float)->void:
 	var e:=clock+s*kw
 	while clock<e:await tock
 func tick(dt:float)->void:
+	dts=minf(dt,.05)
 	if fake_of:
 		if not is_instance_valid(fake_of) or not fake_of.alive():_vanish();return
 	super.tick(dt)
+	if fake_of and G.Powers.three(G.player,4):rig.param("gone",.40);rig.param("ghost",1.)
 	if st=="down":return
 	if st!="wait" and not fake_of:
 		if burn.is_empty()==false and slow>3.:slow=3.
@@ -65,7 +68,7 @@ func rocks(n:int,gap:float,w:float,late:=false)->void:
 		var p:=you()+G.player.vel*randf_range(0.,.6)
 		if i%3!=0:p+=Vector3(randf_range(-4.5,4.5),0,randf_range(-4.,4.))
 		if G.world.raw(p.x,p.z)<.3:
-			var o:={"fall":"fallrock","spark":"c0c8d0"}
+			var o:={"fall":"fallrock","spark":"c0c8d0","info":miss({"kind":"rock"})}
 			if star:o.land=func():Haz.new({"k":"line","w":.5,"len":7.,"wid":1.6,"pos":p,"dir":Vector3(0,0,1),"src":self,"info":miss({"p":get_meta("miss")*.6}),"sound":"boom"})
 			ring(p,1.9,w,o)
 		await wait(gap)
@@ -73,18 +76,20 @@ func m_rocks()->void:await rocks(7 if hp>maxhp*.5 else 10,.36,1.4);await wait(1.
 func fog(v:float)->void:fogv=v
 func m_fog()->void:
 	pose("cast",1.2);G.ui.pop(self,"Where did she go?");fogv=1.;if star:_lanterns()
-	var out:=0.;var t0:=clock;st="chase"
+	var out:=0.;var t0:=clock;var hop:=clock+3.;st="chase"
 	while clock-t0<10. and alive():
 		var l:=position.distance_to(G.player.position)
-		if l>6.2:out+=.02
-		else:out=maxf(0.,out-.06)
-		out=out if l<=6.2 else out+minf(get_process_delta_time(),.05)
+		var far_:=7.6 if G.Powers.three(G.player,2) else 6.2
+		if l>far_:out+=dts*2.2
+		else:out=maxf(0.,out-dts*3.6)
 		G.ui.sight=clampf(out/5.,0.,1.)
 		if out>=5.:out=0.;G.player.take(miss(),position);G.audio.play("boom")
 		if star:
 			if lamps.size()>0 and clock-t0>3.*(5-lamps.size()):_blow_out()
-		if star and lamps.filter(func(n):return n[0].distance_to(you())<3.2).is_empty():G.player.drain(G.player.maxhp*.02*minf(get_process_delta_time(),.05))
-		if out<2. and fmod(clock,3.)<.02:position=G.world.slide(position,Vector2(randf_range(-3,3),randf_range(-3,3)),rad)
+		if star and lamps.filter(func(n):return n[0].distance_to(you())<3.2).is_empty():G.player.drain(G.player.maxhp*.02*dts)
+		if clock>hop:
+			hop=clock+3.
+			if out<2.:position=G.world.slide(position,Vector2(randf_range(-3,3),randf_range(-3,3)),rad)
 		await tock
 	fogv=0.;G.ui.sight=0.
 	while lamps.size()>0:_blow_out()
@@ -93,25 +98,76 @@ func _lanterns()->void:   ## near a burning lantern the fog cannot bite
 		var a:=i*TAU/4.+randf();var p=G.world.slide(center,Vector2(cos(a),sin(a))*5.4,.6);var n:MeshInstance3D=G.world.prop("lanternl",p.x,p.z,0.,1.3,false);var o:=G.fx.orb(Color("ffc060"),.34);o.position=p+Vector3(0,1.,0);lamps.append([p,n,o])
 	G.ui.toast("The fog hurts. Stay near a burning lantern.")
 func _blow_out()->void:var l:Array=lamps.pop_back();G.fx.puff(l[0]+Vector3(0,.6,0),12,Color("d8e8ff"));G.audio.play("whoosh",-6.);G.world.drop_prop(l[1]);l[2].queue_free()
-func m_fogrocks()->void:pose("roar",.9);fogv=.5;await wait(.9);await rocks(10,.32,1.3);await wait(1.2);fogv=0.
+func m_fogrocks()->void:pose("roar",.9);fogv=.5;await wait(.9);await rocks(9,.32,1.3);await spikes();await wait(.9);fogv=0.
+func spikes()->void:   ## a line of ice that breaks out of the ground
+	if not alive():return
+	var n:=1 if hp>maxhp*.5 else 3;pose("slam",.95);var q:=face_you()
+	for i in n:lane(here(),q.rotated(Vector3.UP,(i-(n-1)*.5)*.62),1.05,{"len":12.,"wid":1.7,"look":["shard","bfeaff"],"col":"8fd8ff","spark":"dff4ff","sound":"boom","info":miss({"p":float(get_meta("miss"))*.8,"kind":"ice","ill":["ice",3.,0.]})})
+	await wait(1.15)
 # --- the Loomdeep
 ## a net of silk thrown along a lane. It holds only who does not step or dodge out of the way
 var caught:=false;var reel:=0.
-func net()->bool:
-	var q:=face_you();pose("shoot",.95,.2,.5);G.ui.pop(self,"She throws a net!" if slug=="loom-mother" else "A net!");var got:=[false];var me:=self;var at:=here();G.player.held_safe=0.
-	lane(at,q,.95,{"len":15.,"wid":2.6,"info":{"none":true},"look":["silk","e8f4ff"],"sound":"web","spark":"e8f4ff","land":func():
-		var P:=G.player;var v:=you()-at;var a:=v.dot(q);var b:=absf(v.x*q.z-v.z*q.x)
-		if a>-.4 and a<15.3 and b<1.6 and P.ghost<=0. and P.dash_t<=0. and not P.ko:got[0]=true;me.catch_()})
+func net(turn_:=0.,quiet:=false)->bool:
+	var q:=face_you().rotated(Vector3.UP,turn_);pose("shoot",.95,.2,.5);var got:=[false];var me:=self;var at:=here();G.player.held_safe=0.
+	if not quiet:G.ui.pop(self,"She throws a net!" if slug=="loom-mother" else "A net!")
+	lane(at,q,.95,{"len":15.,"wid":2.6,"info":{"none":true},"look":["silk","ffb070" if slug=="skyrend" and hp<maxhp*.5 else "e8f4ff"],"sound":"web","spark":"e8f4ff","land":func():
+		var P:=G.player;var v=you()-at;var a=v.dot(q);var b:=absf(v.x*q.z-v.z*q.x)
+		if me.slug=="skyrend" and me.hp<me.maxhp*.5:for i in 4:me.patch(at+q*(3.+i*3.2),"fire",1.,4.)   # below half the net burns, and so does the ground under it
+		if a>-.4 and a<15.3 and b<1.6 and P.ghost<=0. and P.dash_t<=0. and not P.ko and not me.caught:got[0]=true;me.catch_()})
 	await wait(1.);return got[0]
 func catch_()->void:
 	caught=true;reel=1.6 if star else 1.1;G.player.wrap(6 if star else 5);G.ui.pop(G.player,"Attack to tear free!");G.fx.spark(G.player.position+Vector3(0,.8,0),20,Color("e8f4ff"),4.)
 func m_tether()->void:
-	if not await net():await wait(.5);return
+	var got:=await net()
+	if not got and slug=="loom-mother" and hp<maxhp*.5 and alive():   # and a second one from another side, for whoever only stepped a little
+		await threads(1);got=await net(.0,true)
+	if not got:await wait(.5);return
 	var P:=G.player;var t:=(2.7 if hp>maxhp*.5 else 2.3)*kw;var e:=clock+t;pose("grab",t*.8/kw,.2,.5);reel=maxf(reel,(position.distance_to(P.position)-rad-1.2)/t)
 	while clock<e and caught and alive() and not P.ko:
 		var v:=aim(P);yaw=atan2(v.x,v.z);await tock
-	if not caught:G.ui.pop(self,"It stumbles!");G.audio.play("break",-6.);stun=maxf(stun,1.6);st="hold";await wait(1.2);return
-	caught=false;P.unwrap();P.take(miss(),position);G.audio.play("hurtbig");G.stage.shake=.14;P.knock=(P.position-position).normalized()*7.;await wait(.6)
+	if not caught:G.ui.pop(self,"It stumbles!");G.audio.play("break",-6.);stun=maxf(stun,.8 if slug=="loom-mother" else 1.6);st="hold";await wait(.5 if slug=="loom-mother" else 1.2);return
+	caught=false;P.unwrap();P.take(miss({"p":float(get_meta("miss"))*(1.3 if slug=="loom-mother" else 1.)}),position);G.audio.play("hurtbig");G.stage.shake=.14;P.knock=(P.position-position).normalized()*7.;await wait(.6)
+## she runs along her own silk from place to place, and leaves sticky webs behind
+func threads(n:int)->void:
+	for i in n:
+		if not alive() or caught:return
+		var best:=here();var bs:=-1e9
+		for k in 14:
+			var a:=randf()*TAU;var p=G.world.slide(center,Vector2(cos(a),sin(a))*randf_range(3.,arena_r*.62),rad);var l:float=p.distance_to(here());var y:float=p.distance_to(you());var s:=-absf(l-6.5)-absf(y-5.5)*.8
+			if G.world.roomy(here(),p,rad*.6) and s>bs:bs=s;best=p
+		if bs<-1e8:return
+		var from:=here();var v:Vector3=best-from;v.y=0;yaw=atan2(v.x,v.z);G.audio.play("web",-6.);pose("cast",.45,.2,.2);var e:=clock+.55*kw
+		while clock<e and alive():_strand(from+Vector3(0,1.1,0),best+Vector3(0,.5,0),clampf(1.-(e-clock)/(.4*kw),0.,1.));await tock
+		if not alive():return
+		G.audio.play("whoosh",-3.);var t0:=clock;var dur:=maxf(.28,v.length()/17.)
+		while clock-t0<dur and alive():
+			var u:=clampf((clock-t0)/dur,0.,1.);var q:Vector3=from.lerp(best,u);position=Vector3(q.x,position.y,q.z);rig.vel=v/dur*.4;_strand(from+Vector3(0,.8,0),here()+Vector3(0,.8,0),1.);await tock
+		if not alive():return
+		rig.vel=Vector3.ZERO;webs(from.lerp(best,.45),1.7);if hp<maxhp*.5:webs(you()+Vector3(randf_range(-2.4,2.4),0,randf_range(-2.,2.)),1.7)
+		await wait(.3)
+var web_n:=[]
+func webs(p:Vector3,r:float)->void:   ## a web on the ground: it does not hurt, it only slows whoever walks through
+	if G.world.raw(p.x,p.z)>-.2:return
+	web_n=web_n.filter(func(h):return h in G.fx.haz)
+	if web_n.size()>=6:web_n.pop_front().cancel()
+	web_n.append(Haz.new({"k":"circ","w":.7*kw,"rad":r,"pos":Vector3(p.x,0,p.z),"src":self,"info":{},"stay":11.,"dps":0.,"slow":true,"col":"e8f4ff","web":true,"look":["silk","e8f4ff"]}))
+func _strand(a:Vector3,b:Vector3,u:float)->void:   ## one bright thread, u of the way
+	var n:=int(a.distance_to(b)*5.*u)
+	for i in n:var k:=float(i)/maxi(1,n)*u;if G.fx.sp.size()<Fx.N:G.fx.sp.append([a.lerp(b,k)+Vector3(0,-.18*sin(k*PI),0),Vector3.ZERO,0.,.04,Color("e8f4ff") if i%3 else Color("a8d8ff"),2.4,0.])
+func m_threads()->void:
+	pose("roar",.3,.1,.2);await threads(1 if hp>maxhp*.5 else 2);_cocoons();await wait(.35)
+var broods:=0;var brood:=[]
+func _cocoons()->void:   ## twice in the fight two of her small helpers climb out
+	var want:=1 if hp<maxhp*.72 else 0;if hp<maxhp*.36:want=2
+	if broods>=want or not alive():return
+	broods+=1;G.ui.pop(self,"Two cocoons!");G.audio.play("web")
+	for s in[-1.,1.]:
+		var p=G.world.slide(here(),Vector2(cos(yaw),-sin(yaw))*s*3.4,.6);var o:=G.fx.orb(Color("e8f4ff"),.55);o.position=p+Vector3(0,.6,0);mine.append(o);G.fx.rise(p,14,Color("e8f4ff"),.4,1.4);_hatch(p,o)
+func _hatch(p:Vector3,o:MeshInstance3D)->void:
+	await wait(1.3)
+	if is_instance_valid(o):o.queue_free()
+	if not alive():return
+	G.audio.play("break",-8.);G.fx.puff(p,16,Color("e8f4ff"));var e:=G.spawn("silkweaver",p,{"lv":lv,"awake":true,"no_pts":true,"tag":"brood"});e.maxhp*=.45;e.hp=e.maxhp;e.dmgv*=.6;e.scale=Vector3.ONE*.72;e.set_meta("copy",true);e.home=center;brood.append(e)
 func waves(n:int)->void:
 	if star:n=mini(n,2) if hp<maxhp*.5 else 1
 	for i in n:
@@ -123,13 +179,34 @@ func m_wave()->void:await waves(2 if hp>maxhp*.5 else 3);await wait(.8)
 func m_tetherwave()->void:
 	pose("roar",.5,.2,.2);G.audio.play("whoosh");for i in 14:G.fx.puff(here()+Vector3(randf_range(-2,2),0,randf_range(-2,2)),1,Color("e8f4ff"))
 	await net();await wait(1.3 if hp>maxhp*.5 else .9);await waves(1);await wait(1.);if caught:caught=false;G.player.unwrap()
+# --- fire: what Skyrend breathes, and what burns after it
+var turn_n:=0
+func m_sky()->void:
+	turn_n+=1
+	if turn_n%2==1:await m_breath()
+	else:await m_tetherwave()
+func m_breath()->void:   ## a stream of fire that turns once, from one side to the other. Where it starts from and behind its back nothing burns
+	var q:=face_you();var sg:=1. if randf()<.5 else -1.;var a:=atan2(q.x,q.z);var half:=deg_to_rad(82.);var dur:=2.5 if hp>maxhp*.5 else 2.2;var w:=1.25;G.ui.pop(self,"It breathes in!");pose("shoot",w,dur,.6);var from:=here();var a0:=a-sg*half;var a1:=a+sg*half*.72
+	var h:=Haz.new({"k":"beam","w":w*kw,"dur":dur,"len":13.,"wid":2.1,"pos":from,"dir":Vector3(sin(a0),0,cos(a0)),"a0":a0,"a1":a1,"src":self,"info":miss({"p":float(get_meta("miss"))*.7,"ill":["fire",3.,.05]}),"sound":"beam","col":"ff7a28","look":["flame","ff7a28"]});var hot:=clock+w*kw+.5
+	while h in G.fx.haz and alive():
+		yaw=atan2(h.o.dir.x,h.o.dir.z);if clock<w*kw+hot-1.:pass
+		if h.t>w*kw and clock>hot:hot=clock+.55;patch(from+Vector3(h.o.dir)*randf_range(4.5,8.5),"fire",1.1,3.)
+		await tock
+	await wait(.7)
+const PATCH:={"fire":["ff7a28",["fire",2.5,.045]],"poison":["8ace4a",["poison",3.,.035]],"ice":["bfeaff",["ice",1.2,0.]]}
+var spots_:=[]
+func patch(p:Vector3,k:String,r:=1.15,time:=4.)->void:   ## a burning, poisoned or frozen piece of ground
+	if G.world.raw(p.x,p.z)>-.1:return
+	spots_=spots_.filter(func(h):return h in G.fx.haz)
+	if spots_.size()>=8:spots_.pop_front().cancel()
+	spots_.append(Haz.new({"k":"circ","w":.45,"rad":r,"pos":Vector3(p.x,0,p.z),"src":self,"info":{},"stay":time,"dps":0.,"ill":PATCH[k][1],"col":PATCH[k][0],"look":{"fire":["flame","ff7a28"],"poison":["pool","8ace4a"],"ice":["shard","bfeaff"]}[k]}))
 # --- the Ghostwood
 func m_riposte()->void:
 	pose("guard",.4,3.,.4);riposte=true;G.ui.pop(self,"It glows. Hold back!");var e:=clock+(3.4 if not star else 5.);var on:=true;var sw:=clock+1.;var g0:=clock;set_meta("blinking",star)
 	while clock<e and alive():
 		if star and clock>sw:sw+=1.;on=not on;riposte=on;g0=clock;if on:G.audio.play("tick",-2.)
 		glow_new=clock-g0<.8   # a blow that was already on its way is forgiven
-		rig.param("flash",(.28+.18*sin(clock*14.)) if riposte else 0.);rig.param("flash_col",Color("b48aff"));if riposte and randf()<.3:G.fx.rise(position,1,Color("c8a0ff"),rad,d.h)
+		rig.param("flash",(.28+.18*sin(clock*14.)) if riposte else 0.);rig.param("flash_col",Color("b48aff"));if riposte and randf()<dts*18.:G.fx.rise(position,1,Color("c8a0ff"),rad,d.h)
 		await tock
 	riposte=false;glow_new=false;remove_meta("blinking");rig.param("flash",0.);rig.param("flash_col",Color.WHITE)
 var glow_new:=false
@@ -151,7 +228,7 @@ func m_copies()->void:
 		var q:Vector3=you()-f.position;q.y=0;f.rig.strike("shoot",2.2*kw,.2,.4);L.append(Haz.new({"k":"line","w":2.2*kw,"len":16.,"wid":1.5,"pos":Vector3(f.position.x,0,f.position.z),"dir":q.normalized(),"src":self,"info":miss() if f==self else {},"sound":"beam","col":"ff4a28" if f==self else "b08aff"}))
 	var e:=clock+2.2*kw+.1
 	while clock<e and alive():
-		if randf()<.35:G.fx.rise(position,1,Color("fff0a0"),.4,1.8)
+		if randf()<dts*21.:G.fx.rise(position,1,Color("fff0a0"),.4,1.8)
 		if hits_on>h0:
 			for h in L:h.cancel()
 			G.ui.pop(self,"Found!");stun=1.2;st="hold";break
@@ -182,13 +259,13 @@ func covered(p:Vector3,from:Vector3)->MeshInstance3D:
 		if a>0. and a<l and absf(w.x*v.z-w.z*v.x)<.75:return q
 	return null
 func sweep(w:float,dur:float,o:={})->Haz:
-	var q:=face_you();var a:=atan2(q.x,q.z)+PI*.75;var from:=here();pose("cast",w,dur,.4);var me:=self;return Haz.new({"k":"beam","w":w*kw,"dur":dur,"len":17.,"wid":1.5,"pos":from,"dir":Vector3(sin(a),0,cos(a)),"a0":a,"a1":a-TAU*1.05,"src":self,"info":miss(),"sound":"beam","col":"ffb030","cover":func(p):return me.covered(p,from)!=null}.merged(o,true))
+	var q:=face_you();var a:=atan2(q.x,q.z)+PI*.75;var from:=here();pose("cast",w,dur,.4);var me:=self;return Haz.new({"k":"beam","w":w*kw,"dur":dur,"len":17.,"wid":1.5,"pos":from,"dir":Vector3(sin(a),0,cos(a)),"a0":a,"a1":a-TAU*1.05,"src":self,"info":miss({"kind":"beam"}),"sound":"beam","col":"ffb030","cover":func(p):return me.covered(p,from)!=null}.merged(o,true))
 func m_beam()->void:
 	G.ui.pop(self,"Hide behind a pillar!");var ww:=1.9 if star else 1.4;var bt:=3.4 if star else BEAM;sweep(ww,bt)
 	if star:var h:=sweep(ww,bt);h.o.a0+=PI;h.o.a1=h.o.a0+TAU*1.05
 	await wait((bt+.2)/kw+ww)
 func close(r1:float,w:float)->void:
-	w*=kw;var c:=center;var h:=Haz.new({"k":"out","w":w,"rad":9.5,"pos":c,"src":self,"info":miss(),"sound":"boom","shake":.14,"col":"ff6a20"});var t0:=clock
+	w*=kw;var c:=center;var h:=Haz.new({"k":"out","w":w,"rad":9.5,"pos":c,"src":self,"info":miss({"kind":"close"}),"sound":"boom","shake":.14,"col":"ff6a20"});var t0:=clock
 	while clock-t0<w and alive():
 		var u:=(clock-t0)/w;h.o.rad=lerpf(9.5,r1,u)
 		if star and slug=="emberweaver":h.o.pos=c+Vector3(sin(clock*.9)*3.5,0,cos(clock*.7)*3.)*u
@@ -214,12 +291,13 @@ func _new_pillars()->void:   ## four close to the middle, so that their shade li
 	for i in 4:
 		var a:=i*PI/2.+PI/4.;var p:=center+Vector3(cos(a),0,sin(a))*4.9;if G.world.raw(p.x,p.z)<-.8:G.world.prop(n,p.x,p.z);G.fx.rise(p,16,Color("ffe9b0"),.6,2.4)
 # --- the Starfall
+func pull_()->float:return .5 if G.Powers.three(G.player,6) else 1.
 func hole(at:Vector3,w:float)->void:
 	var o:=G.fx.orb(Color("e080ff"),.9,true);mine.append(o);o.position=at+Vector3(0,1.,0);ring(at,4.4,w,{"grow":true,"col":"b45aff","spark":"e080ff","drag":true});G.audio.play("pull");var e:=clock+w*kw
 	while clock<e and alive():
 		var v:=at-you();var l:=v.length()
-		if l<9. and l>.4 and G.player.dash_t<=0.:G.player.position=G.world.slide(G.player.position,Vector2(v.x,v.z)/l*lerpf(3.4,2.,l/9.)*minf(get_process_delta_time(),.05),.38)
-		if randf()<.6:var a:=randf()*TAU;G.fx.sp.append([at+Vector3(cos(a)*4.4,.8,sin(a)*4.4),Vector3(-cos(a),0,-sin(a))*6.,0.,.6,Color("e080ff"),2.,0.])
+		if l<9. and l>.4 and G.player.dash_t<=0.:G.player.position=G.world.slide(G.player.position,Vector2(v.x,v.z)/l*lerpf(3.4,2.,l/9.)*pull_()*dts,.38)
+		if randf()<dts*36.:var a:=randf()*TAU;G.fx.sp.append([at+Vector3(cos(a)*4.4,.8,sin(a)*4.4),Vector3(-cos(a),0,-sin(a))*6.,0.,.6,Color("e080ff"),2.,0.])
 		await tock
 	o.queue_free()
 	if star:Haz.new({"k":"circ","w":.3,"rad":1.8,"pos":at,"src":self,"info":{},"stay":14.,"dps":G.player.maxhp*.05,"col":"5a2a9a"})
@@ -239,11 +317,11 @@ func m_starhole()->void:
 	while clock<e and shield>0. and alive():
 		var v:=here()-you();var l:=v.length()
 		if l>rad+1.:   # far away nobody outruns it. Close by it is weaker, so a blade can stand its ground
-			var full:float=G.player.walk_speed()*G.walk_x()*(1.25 if star else 1.1);var v_:=lerpf(1.4,full,smoothstep(4.5,7.,l))*minf(1.,.25+(clock-t0)/1.5)*(.5 if G.player.dash_t>0. or G.player.has_meta("held") else 1.)
-			G.player.position=G.world.slide(G.player.position,Vector2(v.x,v.z)/l*v_*minf(get_process_delta_time(),.05),.38)
-		if randf()<.5:var a_:=randf()*TAU;var r_:=randf_range(6.,12.);var q_:=here()+Vector3(cos(a_)*r_,.1,sin(a_)*r_);G.fx.sp.append([q_,Vector3(-cos(a_)*7.,randf_range(1.,2.4),-sin(a_)*7.),0.,.9,Color("b0a898"),3.4,0.])   # grass and stones come along
-		if l<rad+1.1:G.player.drain(G.player.maxhp*.03*minf(get_process_delta_time(),.05))
-		if randf()<.7:var a:=randf()*TAU;G.fx.sp.append([here()+Vector3(cos(a)*6.,.8,sin(a)*6.),Vector3(-cos(a),0,-sin(a))*8.,0.,.6,Color("fff0a0"),2.,0.])
+			var full:float=G.player.walk_speed()*G.walk_x()*(1.25 if star else 1.1);var v_:=lerpf(1.4,full,smoothstep(4.5,7.,l))*pull_()*minf(1.,.25+(clock-t0)/1.5)*(.5 if G.player.dash_t>0. or G.player.has_meta("held") else 1.)
+			G.player.position=G.world.slide(G.player.position,Vector2(v.x,v.z)/l*v_*dts,.38)
+		if randf()<dts*30.:var a_:=randf()*TAU;var r_:=randf_range(6.,12.);var q_:=here()+Vector3(cos(a_)*r_,.1,sin(a_)*r_);G.fx.sp.append([q_,Vector3(-cos(a_)*7.,randf_range(1.,2.4),-sin(a_)*7.),0.,.9,Color("b0a898"),3.4,0.])   # grass and stones come along
+		if l<rad+1.1:G.player.drain(G.player.maxhp*.03*dts)
+		if randf()<dts*42.:var a:=randf()*TAU;G.fx.sp.append([here()+Vector3(cos(a)*6.,.8,sin(a)*6.),Vector3(-cos(a),0,-sin(a))*8.,0.,.6,Color("fff0a0"),2.,0.])
 		await tock
 	ar.cancel();await wait(.6)
 var bubble:MeshInstance3D
@@ -285,8 +363,8 @@ func _third(_dt:float)->void:
 				var hid:=false
 				for q in G.world.props:if is_instance_valid(q) and str(q.get_meta("n")).begins_with("boulder") and q.position.distance_to(you())<1.9:hid=true
 				for i in 3:var s_:=you()+Vector3(randf_range(-6,6),randf_range(.2,1.8),randf_range(-5,5));if G.fx.sp.size()<Fx.N:for k in 5:G.fx.sp.append([s_-dir*k*.16,dir*13.,0.,.35,Color("dfe8f0"),2.6-k*.4,0.])
-				if not hid:G.player.position=G.world.slide(G.player.position,Vector2(dir.x,dir.z)*4.4*minf(get_process_delta_time(),.05),.38)
-				if G.world.raw(G.player.position.x,G.player.position.z)>-.5:G.player.drain(G.player.maxhp*.2*minf(get_process_delta_time(),.05))
+				if not hid:G.player.position=G.world.slide(G.player.position,Vector2(dir.x,dir.z)*4.4*dts,.38)
+				if G.world.raw(G.player.position.x,G.player.position.z)>-.5:G.player.drain(G.player.maxhp*.2*dts)
 				await tock
 		"skyrend":third=13.;Haz.new({"k":"ring","r0":4.2,"w":1.8,"rad":13.,"pos":here(),"src":self,"stick":true,"info":miss({"p":get_meta("miss")*.5}),"sound":"swing","shake":.1})
 		"void-regent":
@@ -299,7 +377,7 @@ func _third(_dt:float)->void:
 			lane(here(),q.rotated(Vector3.UP,.5),1.2);lane(here(),q.rotated(Vector3.UP,-.5),1.2)
 		"himothy":
 			third=30.;var at=G.world.slide(center,Vector2(randf_range(-7,7),randf_range(-5,5)),1.);var s:MeshInstance3D=G.fx.model("fallstar",2.);mine.append(s);s.position=at;var e:=clock+6.;var ok:=[false];G.ui.pop(self,"It eats a star!");G.hitables.append({"node":s,"r":1.,"hit":func():ok[0]=true})
-			while clock<e and alive() and not ok[0]:s.rotation.y+=.04;await tock
+			while clock<e and alive() and not ok[0]:s.rotation.y+=dts*2.4;await tock
 			G.hitables=G.hitables.filter(func(h):return h.node!=s);s.queue_free()
 			if not ok[0]:eaten+=1;dmgv*=1.1;G.ui.toast("A star goes out. Himothy hits harder.")
 			else:G.fx.rise(at,40,Color("fff0a0"),1.)
@@ -316,7 +394,7 @@ func _tick_extra(_dt:float)->void:
 		bubble.position=here()+Vector3(0,d.h*.45,0);var hurt:=1.-shield/maxf(shield0,1.);(bubble.material_override as ShaderMaterial).set_shader_parameter("hurt",hurt)
 		if shield<=0.:bubble.queue_free();bubble=null
 	if star and slug=="void-regent" and G.set_off and hits_on>=5:G.set_off=false
-	if not fake_of:G.ui.fog=lerpf(G.ui.fog,fogv,.04)
+	if not fake_of:G.ui.fog=lerpf(G.ui.fog,fogv*(.7 if G.Powers.three(G.player,2) else 1.),minf(1.,_dt*2.4))
 func take(v:float,from:Vector3,o:={})->float:
 	if immune or st=="wait":return 0.
 	if star and slug=="himothy" and not G.quest.night2.can_hurt() and not fake_of:
@@ -325,17 +403,18 @@ func take(v:float,from:Vector3,o:={})->float:
 		return 0.
 	if fake_of:
 		if riposte:
-			if clock-float(fake_of.get_meta("rip",-9.))>1.2:fake_of.set_meta("rip",clock);G.ui.pop(self,"Not me.");G.player.take(miss(),position)   # one blow costs you once, not once for each copy it touched
+			if clock-float(fake_of.get_meta("rip",-9.))>1.2:fake_of.set_meta("rip",clock);G.ui.pop(self,"Not me.");G.player.take(miss({"kind":"counter"}),position)   # one blow costs you once, not once for each copy it touched
 			G.fx.spark(position+Vector3(0,1,0),14,Color("c8a0ff"),4.);fake_of.fakes.erase(self);_vanish.call_deferred();return 0.
 		_vanish.call_deferred();fake_of.fakes.erase(self);G.ui.num(self,"?",Color("c8b8f0"));return 0.
 	if riposte and glow_new:G.ui.num(self,"0",Color("c8b8f0"));return 0.
-	if riposte:G.player.take(miss(),position);G.ui.pop(self,"Riposte!");G.audio.play("clang");G.fx.spark(position+Vector3(0,1,0),14,Color("c8a0ff"),4.);riposte=false;rig.param("flash",0.);return 0.
+	if riposte:G.player.take(miss({"kind":"counter"}),position);G.ui.pop(self,"Riposte!");G.audio.play("clang");G.fx.spark(position+Vector3(0,1,0),14,Color("c8a0ff"),4.);riposte=false;rig.param("flash",0.);return 0.
 	if star and slug=="fallen-titan" and shield>0. and Vector3(sin(yaw),0,cos(yaw)).dot((from-position).normalized())>-.1:G.ui.num(self,"0",Color("bfe8ff"));return 0.
 	return super.take(v,from,o)
 func beaten()->void:
 	if st=="down":return
 	while lamps.size()>0:_blow_out()
-	fogv=0.;G.ui.fog=0.;G.ui.sight=0.;clean();unsplit();riposte=false;rig.param("flash",0.)
+	for e in brood:if is_instance_valid(e) and e.alive():G.fx.puff(e.position,14,Color("e8f4ff"));e.st="down";G.enemies.erase(e);e.queue_free()
+	brood.clear();fogv=0.;G.ui.fog=0.;G.ui.sight=0.;clean();unsplit();riposte=false;rig.param("flash",0.)
 	for h in G.fx.haz:h.cancel()
 	for s in G.fx.shots:s.gone=999.
 	super.beaten();G.audio.boss(false);G.no_exit=false;G.arena=Vector3.INF;G.stage.shake=.2;G.ui.boss_bar(null);G.boss=null

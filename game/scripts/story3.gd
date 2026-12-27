@@ -90,45 +90,77 @@ func cocoons()->void:
 func ropes()->void:
 	var W=G.world;var P:=G.player
 	if not q.passed("half"):
-		q.obj("Take hold of the ropes at the top of the shaft.","top");await q.use("top","Climb down",2.4);await _climb(1,["|Three ropes hang down into the dark. The people of Threadwell climb them every day, and they never look down."],14);q.mark_here("half","r3")
-	P.warp(walkable("r3"));await q.fade_in(.5);var E=q.fight([["silkweaver",W.spot("r3")+Vector3(4,0,-3)],["silkweaver",W.spot("r3")+Vector3(-4,0,-3)]]);q.obj("The Silkweavers are cutting the ropes! Drive them off this ledge.");await q.beat(E);await q.wait(.5)
-	q.obj("Take the next ropes down.",W.spot("r3"));await q.use("r3","Climb down",2.4);await _climb(2,[],17);P.warp(walkable("bottom"));await q.fade_in(.6);q.obj("Look at the wall at the bottom.","bottom");await q.use(W.spot("bottom")+Vector3(1.5,0,-1.),"Read the marks",2.4)
+		q.obj("Climb down the ropes at the top of the shaft.","hole1");await q.use("hole1","Climb down",2.2);q.scene_on();P.face(Vector3(0,0,-1));await q.say(["|Three ropes hang down into a deep, dark hole. The road winds all the way around the shaft, but the ropes go straight down.","|The people of Threadwell climb them every day, and they never look down."]);await _over("hole1");await _climb(1,16);q.mark_here("half","land1")
+	P.warp(walkable("land1"));await q.fade_in(.5);var E=q.fight([["silkweaver",W.spot("land1")+Vector3(4,0,3)],["silkweaver",W.spot("land1")+Vector3(-4,0,4)]]);q.obj("The Silkweavers are cutting the ropes! Drive them off this ledge.");await q.beat(E);await q.wait(.5)
+	q.obj("There's a second hole on this ledge. Climb down the next ropes.","hole2");await q.use("hole2","Climb down",2.2);await _over("hole2");await _climb(2,22);P.warp(walkable("land2"));await q.fade_in(.6);q.obj("Look at the wall at the bottom.","bottom");await q.use(W.spot("bottom")+Vector3(1.5,0,-1.),"Read the marks",2.4)
 	await q.say(["|The rock down here was cut smooth by hand. This is the workshop where the black seals were made. The benches are still standing.","|The walls are covered in writing. It starts with one person's careful plans. Later there are many hands, and the letters get more and more hurried.","|The people who made these seals were running out of time. But what were they so afraid of?"])
-func _climb(part:int,L:Array,n:int)->void:   ## three ropes. The red one is about to fall
-	var P:=G.player;var W=G.world;var I:=G.input;q.scene_on();await q.fade_out(.35);var o:=Vector3(0,0,-W.h_() -60.) if W.has_method("h_") else Vector3(0,0,-190.);P.position=o;P.yaw=PI;P.rig.settle();var node:=Node3D.new();G.stage.vp.add_child(node);q.temp.append(node);var X:=[-2.6,0.,2.6];var R:=[];var S:=[]
+func _over(s:String)->void:   ## over the rim, and down into the dark
+	var W=G.world;var P:=G.player;q.scene_on();var h=W.find("shafthole",W.spot(s).x,W.spot(s).z,6.)
+	if h==null:return
+	var so:Variant=h.get_meta("solid") if h.has_meta("solid") else null
+	if so:so.on=false
+	var a:=P.position;var b:Vector3=h.position+Vector3(0,0,.35);var t:=0.;P.locked=true;P.yaw=PI;P.rig.yaw=PI;P.rig.play("free_climb",.9,true);q.cam(b)
+	while t<1.5:
+		t+=q.dt();var u:=smoothstep(0.,.6,t);P.position=Vector3(lerpf(a.x,b.x,u),-2.2*smoothstep(.6,1.6,t),lerpf(a.z,b.z,u));P.vel=Vector3.ZERO
+		if t>1.15 and G.ui.fade_<=0.:q.fade_out(.35)
+		await q.f()
+	P.position.y=0.
+	if so:so.on=true
+## three ropes. The red ones are about to fall. The second part goes on where the first one ended: faster, and with less time to jump
+func _climb(part:int,n:int)->void:
+	var P:=G.player;var W=G.world;var I:=G.input;q.scene_on();G.ui.fade_=1.;var o:=Vector3(0,0,-W.h_() -60.) if W.has_method("h_") else Vector3(0,0,-190.);P.position=o;P.yaw=PI;P.rig.settle();var node:=Node3D.new();G.stage.vp.add_child(node);q.temp.append(node);var X:=[-2.6,0.,2.6];var R:=[]
 	var mk:=func()->MeshInstance3D:var m:=MeshInstance3D.new();var b:=QuadMesh.new();b.size=Vector2(.17,26.);m.mesh=b;var mt:=StandardMaterial3D.new();mt.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mt.cull_mode=BaseMaterial3D.CULL_DISABLED;mt.albedo_color=Color("f0e4c4");mt.albedo_texture=_twist();mt.uv1_scale=Vector3(1,90,1);m.material_override=mt;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;node.add_child(m);return m
-	var wall:=MeshInstance3D.new();var wq:=QuadMesh.new();wq.size=Vector2(60,34);wall.mesh=wq;var wm:=StandardMaterial3D.new();wm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;wm.albedo_texture=_rock();wm.albedo_color=Color.WHITE;wm.uv1_scale=Vector3(6,3.4,1);wall.material_override=wm;wall.position=o+Vector3(0,0,-3.6);node.add_child(wall)
+	var pane:=func(z:float,c:Color,tex:Texture2D)->StandardMaterial3D:
+		var m:=MeshInstance3D.new();var b:=QuadMesh.new();b.size=Vector2(60,40);m.mesh=b;var mt:=StandardMaterial3D.new();mt.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mt.albedo_color=c
+		if tex:mt.albedo_texture=tex;mt.uv1_scale=Vector3(6,4,1)
+		else:mt.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.material_override=mt;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;m.position=o+Vector3(0,0,z);node.add_child(m);return mt
+	var wm:StandardMaterial3D=pane.call(-9.,Color(.62,.66,.8),_rock());pane.call(-5.6,Color(.02,.03,.09,.55),null)
+	# the walls of the shaft: rock in layers on both sides, near ones and, darker, far ones. They go by without an end
+	var deep0:=0. if part==1 else .5;var walls:=[];var last_:=[-1];var pick:=func(pr:float)->String:
+		var k:int=last_[0]
+		while k==last_[0]:k=([3,0,1,4,3] if pr<.3 else [0,1,2,4,1] if pr<.65 else [2,2,0,2,4])[randi()%5]
+		last_[0]=k;return "shaftw%d"%k
+	var H:=5.7;var LX:=[5.,3.,10.4]
+	for far in 3:for sd in[-1.,1.]:for k in 5:
+		var s:=G.fx.model(pick.call(deep0),1.);s.reparent(node);s.scale=Vector3(sd,1,1)*Bank.U*(.92 if far==1 else 1.);s.position=o+Vector3(sd*(LX[far]+randf()*.5),(k-2)*H*(.9 if far==1 else 1.),[-2.2,-6.6,-2.5][far]);walls.append([s,sd,far])
 	var ghost:=[];for x in X:var g_:MeshInstance3D=mk.call();g_.material_override.albedo_color=Color(.85,.88,1.,.20);g_.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;g_.position=o+Vector3(x,2.,-.22);g_.visible=false;ghost.append(g_)
 	var ar:=[];for i in 2:var a_:=G.fx.arrow();a_.reparent(node);ar.append(a_)
-	for x in X:var m:MeshInstance3D=mk.call();m.position=o+Vector3(x,2.,-.16);R.append({"m":m,"st":0,"t":0.})
-	for i in 16:   # the walls of the shaft go by
-		var s:=G.fx.model(["crystals","shrooms","cocoon","boulder3","crystals"][i%5],randf_range(.9,1.5));s.reparent(node);var sd:=-1. if i%2 else 1.;s.position=o+Vector3(sd*randf_range(5.6,12.),randf_range(-9.,9.),randf_range(-2.4,-1.));S.append(s)
+	for x in X:var m:MeshInstance3D=mk.call();m.position=o+Vector3(x,2.,-.16);R.append({"m":m,"st":0,"t":0.,"w":1.})
 	var sp:=[];for i in 3:var a:=Npc.new().setup("silkweaver","sw",o+Vector3(X[i],7.4,-.1),0.);a.rig.scale*=.8;a.face_you=false;a.visible=false;node.add_child(a);sp.append(a)
 	G.stage.focus=o+Vector3(0,1.,0);q.cam(o+Vector3(0,1.4,0),20.);var at:=1;P.position.x=o.x;P.locked=true;P.rig.play("free_climb",.9,true);G.stage.show.modulate=DEEP;var sky=G.stage.sky_mat.get_shader_parameter("sky");G.stage.sky_mat.set_shader_parameter("sky",0.);W.visible=false;await q.fade_in(.5)
-	if L.size()>0:await q.say(L)
 	G.no_exit=true;q.scene_off();P.locked=true;q.cam(o+Vector3(0,1.4,0),20.);P.rig.play("free_climb",.9,true)
-	q.obj("Jump to another rope with %s before yours falls. The red one is about to go."%I.name("move"));var left:=n;var falls:=0;var cd:=1.6;var done_:=0;var was:=0.;var jump:=1.;var fx0:=0.;var v:=2.6
-	while left>0:
-		var dt=q.dt();q.note="Ropes to go: %d"%left;cd-=dt;v=lerpf(v,3.4,dt)
-		wm.uv1_offset.y+=dt*v*.13
+	q.obj("Jump to another rope with %s before yours falls. The red ones are about to go."%I.name("move"));var left:=n;var falls:=0;var cd:=1.6;var done_:=0;var was:=0.;var jump:=1.;var fx0:=0.;var v:=2.6;var ez:=1.-.16*mini(3,int(q.ck.get("lost",0)));var foot:MeshInstance3D=null;var end_:=0.;var step_:=0.
+	while left>0 or end_<1.:
+		var dt=q.dt();var pr:=clampf(deep0+.5*(1.-left/float(n)),0.,1.)*ez;q.note="Ropes to go: %d"%maxi(0,left);cd-=dt;v=lerpf(v,lerpf(2.6,7.,pr) if left>0 else 1.2,dt*1.5);G.stage.show.modulate=DEEP.lerp(Color(.44,.46,.62),pr)
+		P.rig.act_len=lerpf(.9,.5,pr)
+		if left<=0:   # the floor comes up
+			if foot==null:foot=G.fx.model("shaftend",1.);foot.reparent(node);foot.position=o+Vector3(0,-9.5,-1.4)
+			end_+=dt/2.;foot.position.y=o.y+lerpf(-9.5,-.5,1.-pow(1.-minf(1.,end_),2.))
+		wm.uv1_offset.y+=dt*v*.055
+		for q_ in walls:
+			var s:MeshInstance3D=q_[0];var hh:=H*(.9 if q_[2]==1 else 1.);s.position.y+=dt*v*(.8 if q_[2]==1 else 1.5)
+			if s.position.y>o.y+hh*2.5:s.position.y-=hh*5.;s.mesh=Bank.mesh([["prop/"+pick.call(pr),"a"]],false);s.position.x=o.x+q_[1]*(LX[q_[2]]+randf()*.5)
 		for i in 2:
-			var to_:=at+(1 if i else -1);var ok_:bool=to_>=0 and to_<3 and R[to_].st<2 and jump>=1.;ar[i].visible=ok_;ar[i].rotation=Vector3(0,0,0);ar[i].transform=Transform3D(Basis(Vector3(0,1 if i==0 else -1,0),Vector3(0,0,1),Vector3(1 if i else -1,0,0)).scaled(Vector3.ONE*.8),o+Vector3(X[at]+(1. if i else -1.)*(1.05+.12*sin(G.now*6.)),1.1,.3));ar[i].set_instance_shader_parameter("al",.9 if R[at].st==1 else .45)
-		for s in S:
-			s.position.y+=dt*v*1.5;if s.position.y>9.5:s.position.y=-10.;s.position.x=o.x+signf(s.position.x-o.x)*randf_range(5.6,12.)
-		if cd<=0.:
+			var to_:=at+(1 if i else -1);var ok_:bool=left>0 and to_>=0 and to_<3 and R[to_].st<2 and jump>=1.;ar[i].visible=ok_;ar[i].transform=Transform3D(Basis(Vector3(0,1 if i==0 else -1,0),Vector3(0,0,1),Vector3(1 if i else -1,0,0)).scaled(Vector3.ONE*.8),o+Vector3(X[at]+(1. if i else -1.)*(1.05+.12*sin(G.now*6.)),1.1,.3));ar[i].set_instance_shader_parameter("al",.9 if R[at].st==1 else .45)
+		if cd<=0. and left>0:
 			var free:=[];for i in 3:if R[i].st==0:free.append(i)
-			if free.size()==3:   # never two at once: there is always a rope to jump to
-				var i:int=at if (randf()<.62 and R[at].st==0) else free[randi()%free.size()];R[i].st=1;R[i].t=0.;sp[i].visible=true;sp[i].rig.strike("slam",1.,.2,.5);cd=lerpf(1.5,.95,1.-left/float(n))*(1. if part==1 else .9);done_+=1
+			if free.size()==3:
+				var red:=[at if randf()<.62 else free[randi()%3]]
+				if pr>.62 and left>1 and randf()<.75:   # two at once: there is always one rope left, and always time to get there
+					var o_:=[0,1,2].filter(func(k):return k!=red[0]);red.append(o_[randi()%2])
+				var safe:=[0,1,2].filter(func(k):return not red.has(k));var far_:=99;for k in safe:far_=mini(far_,absi(k-at))
+				for i in red:R[i].st=1;R[i].t=0.;R[i].w=lerpf(1.45,.72,pr)+(.5 if done_<=3 and part==1 else 0.)+(.24 if far_>1 else 0.);sp[i].visible=true;sp[i].rig.strike("slam",R[i].w*.8,.2,.4)
+				cd=lerpf(1.5,.55,pr);done_+=1
 		for i in 3:
 			var r:Dictionary=R[i];var m:MeshInstance3D=r.m;r.t+=dt
-			var w:=lerpf(1.45,1.0,1.-left/float(n))+(.5 if done_<=3 and part==1 else 0.)
 			if r.st==1:
-				m.material_override.albedo_color=Color("f0e4c4").lerp(Color("ff4a28"),minf(1.,r.t/.25));m.position.x=o.x+X[i]+sin(r.t*44.)*.05*r.t
-				if r.t>=w:
+				m.material_override.albedo_color=Color("f0e4c4").lerp(Color("ff4a28"),minf(1.,r.t/.18));m.position.x=o.x+X[i]+sin(r.t*44.)*.05*r.t
+				if r.t>=r.w:
 					r.st=2;r.t=0.;left-=1;G.audio.play("cut",-4.)
 					if at==i and jump>=1.:
 						falls+=1;G.audio.play("hurt");G.stage.shake=.12;P.hp=maxf(1.,P.hp-P.maxhp*.18);G.ui.num(P,"-%d"%int(P.maxhp*.18),Color("ff8070"));var to:=(i+1)%3 if R[(i+1)%3].st==0 else (i+2)%3;fx0=P.position.x;at=to;jump=0.;P.rig.hit(Vector3(0,0,1));if R[to].st!=0:R[to].st=0;R[to].t=0.
-						if falls>=4:G.no_exit=false;P.locked=false;W.visible=true;G.stage.sky_mat.set_shader_parameter("sky",sky);await q.again("You lost your grip and fell the rest of the way. Try again.")
+						if falls>=4:G.no_exit=false;P.locked=false;W.visible=true;G.stage.sky_mat.set_shader_parameter("sky",sky);G.stage.show.modulate=Color.WHITE;await q.again("You lost your grip and fell the rest of the way. Try again.")
 			elif r.st==2:
 				m.position.y-=dt*16.*(1.+r.t*3.)
 				ghost[i].visible=true
@@ -136,40 +168,86 @@ func _climb(part:int,L:Array,n:int)->void:   ## three ropes. The red one is abou
 					sp[i].visible=false;m.material_override.albedo_color=Color("f0e4c4");m.position.x=o.x+X[i];m.position.y=o.y+2.+26.*pow(1.-minf(1.,(r.t-.42)/.28),2.);if r.t>=.70:r.st=0;m.position.y=o.y+2.;ghost[i].visible=false
 			else:m.position.x=o.x+X[i]
 		var mx:=I.move().x
-		if G.in_test and jump>=1. and R[at].st==1:mx=1. if at<2 and R[at+1].st==0 else -1. if at>0 and R[at-1].st==0 else 0.
-		if absf(mx)>.5 and absf(was)<=.5 and jump>=1.:var to:=clampi(at+int(signf(mx)),0,2);if to!=at and R[to].st<2:fx0=P.position.x;at=to;jump=0.;G.audio.play("dodge",-6.)
+		if G.in_test and jump>=1. and R[at].st==1:
+			mx=0.;for k in 3:if R[k].st==0:mx=signf(k-at)
+		if absf(mx)>.5 and absf(was)<=.5 and jump>=1. and left>0:var to:=clampi(at+int(signf(mx)),0,2);if to!=at and R[to].st<2:fx0=P.position.x;at=to;jump=0.;G.audio.play("dodge",-6.)
 		was=mx if not G.in_test else 0.
 		jump=minf(1.,jump+dt/.24);P.position.x=lerpf(fx0,o.x+X[at],jump*jump*(3.-2.*jump));P.position.y=sin(jump*PI)*.35;P.position.z=o.z;P.yaw=PI;P.rig.yaw=PI
 		await q.f()
 	q.note="";await q.fade_out(.4);G.no_exit=false;W.visible=true;G.stage.sky_mat.set_shader_parameter("sky",sky);P.rig.stop();P.locked=false;P.position.y=0.;q.temp.erase(node);node.queue_free();q.scene_off();G.stage.show.modulate=Color.WHITE
 # ---------------------------------------------------------------- Good as New
 func golem()->void:
-	var W=G.world;var P:=G.player;var at:=walkable("golem");var g=q.npc("tungsten-golem","golem",at,.3);g.sit=true;g.face_you=false;q.obj("Look at the broken golem.",g);await q.use(g,"Look at it",2.6);await q.say(["|A huge golem made of tungsten is sitting in the rubble, with its hands in its lap. Its light has gone out.","|The tunnel behind it is blocked, and there are Boulderbacks inside. You need somebody as strong as this golem to get through.","|Three of its parts are missing. They must be somewhere nearby."])
+	var W=G.world;var P:=G.player;var at:=walkable("golem");var g=q.npc("tungsten-golem","golem",at,.3);g.sit=true;g.face_you=false
+	if not q.passed("parts"):await _parts(g)
+	g.sit=false;await _clear(g)
+func _parts(g:Npc)->void:
+	var W=G.world;var P:=G.player;q.obj("Look at the broken golem.",g);await q.use(g,"Look at it",2.6);await q.say(["|A huge golem made of tungsten is sitting in the rubble, with its hands in its lap. Its light has gone out.","|The tunnel behind it is blocked, and there are Boulderbacks inside. You need somebody as strong as this golem to get through.","|Three of its parts are missing. They must be somewhere nearby."])
 	var A:=[];var names:=["a winding key as long as your arm","one iron finger","a small round door, for the chest"];var got:=[0]
 	for i in 3:
 		var s:="p%d"%(i+1);var p:=walkable(s);var pr=q.prop(["bucket","spool","jar0"][i],p,20.,.9,false);var gl=W.glow(p.x,p.z,1.3,Color("ffd070"));A.append([p,"Pick it up",func():W.drop_prop(pr);gl.queue_free();got[0]+=1;G.audio.play("find");G.ui.toast("You have found %s."%names[i])])
 	q.obj("Find three missing parts for the golem.");await q.each(A,"Parts",2.);q.obj("Put the golem back together.",g);await q.use(g,"Put it together",2.6);q.scene_on();P.face(g.position-P.position);P.rig.play("free_give",1.2);G.audio.play("craft");await q.wait(1.);G.audio.play("clang");await q.wait(.5);G.fx.rise(g.position,40,Color("ffb060"),.8,2.4);g.sit=false;G.audio.play("roll");await q.wait(1.)
-	await q.say(["golem|KEEP IT DOWN.","you|What do you want me to keep down?","golem|KEEP IT DOWN. KEEP IT DOWN.","|It isn't talking to you. Somebody gave it this order long ago, and it's the only thing it can say."]);q.scene_off()
-	var way:=[walkable("g5"),walkable("wall"),walkable("low")];var E:=[];for p in[way[0],way[1],way[1]+Vector3(3,0,4)]:E.append(G.spawn("boulderback",p,{"awake":false}))
+	await q.say(["golem|KEEP IT DOWN.","you|What do you want me to keep down?","golem|KEEP IT DOWN. KEEP IT DOWN.","|It isn't talking to you. Somebody gave it this order long ago, and it's the only thing it can say."]);q.scene_off();q.mark_here("parts","golem")
+func _clear(g:Npc)->void:
+	var W=G.world;var P:=G.player
+	var wl:Vector3=W.spot("rockw");var way:=[walkable("g5"),walkable(wl+Vector3(0,0,-3.),1.),walkable("low")];var E:=[];for p in[way[0],way[1],way[1]+Vector3(3,0,-3)]:E.append(G.spawn("boulderback",p,{"awake":false}))
 	q.obj("Walk behind the golem while it clears the way. Keep the Boulderbacks off its back.",g);var i:=0;var hit:=1.;var L:=Sneaker.route(g.position,way[0]);g.spd=2.
 	while i<3:
-		var dt=q.dt();hit-=dt;var e:=G.nearest(g.position,4.2);var near=g.position.distance_to(P.position)<11.
-		if e and hit<=0.:
-			hit=2.1;g.path.clear();var d=e.position-g.position;g.yaw=atan2(d.x,d.z);g.rig.strike("slam",.45,.12,.5);var e2:=e;G.get_tree().create_timer(.5,false).timeout.connect(func():
-				if is_instance_valid(e2) and e2.alive() and is_instance_valid(g):G.audio.play("boom",-4.);G.stage.shake=.1;G.fx.spark(e2.position+Vector3(0,.5,0),24,Color("ffd090"),4.);e2.take(e2.maxhp*.34,g.position,{"quiet":true}))
-		elif e==null and near:
-			if g.path.is_empty():
+		var dt=q.dt();hit-=dt;var e:=G.nearest(g.position,6.5);var near=g.position.distance_to(P.position)<11.
+		if e:
+			var d:Vector3=e.position-g.position;d.y=0.
+			if d.length()>2.7+e.rad:
+				if hit<=0. and g.path.is_empty():g.walk(Sneaker.route(g.position,e.position-d.normalized()*1.6),3.4)   # it goes up to them
+				elif not g.path.is_empty() and randf()<dt*3.:g.path.clear()
+			elif hit<=0.:hit=2.4;g.path.clear();g.yaw=atan2(d.x,d.z);_fling(g,e)
+		elif near:
+			if g.path.is_empty() and hit<=0.:
 				if L.is_empty():
 					i+=1
-					if i<3:
-						L=Sneaker.route(g.position,way[i])
-						if i==2:g.rig.strike("slam",.5,.12,.5);await q.wait(.6);G.audio.play("break");G.stage.shake=.2;for p in W.props.duplicate():if is_instance_valid(p) and p.get_meta("n")=="boulder3" and p.position.distance_to(g.position)<9.:G.fx.puff(p.position,22,Color("a8a0b8"));W.drop_prop(p)
-						G.ui.pop(g,"Keep it down.")
+					if i==2:await _smash(g,wl);E.append(G.spawn("boulderback",wl+Vector3(0,0,4.),{"awake":true}))
+					if i<3:L=Sneaker.route(g.position,way[i]);G.ui.pop(g,"Keep it down.")
 				else:g.walk([L.pop_front()],2.3)
-		elif not near and g.path.size()>0 and e==null:g.path.clear()
+		elif g.path.size()>0:g.path.clear()
 		q.note="The golem is waiting for you." if not near else "";q.mk=g;await q.f()
 	q.note="";E=E.filter(func(e):return is_instance_valid(e) and e.alive());await q.beat(E)
 	q.scene_on();await q.wait(.5);await q.say(["golem|KEEP IT DOWN.","|The way through the Rockfall is open. The golem looks at you for a while. Then it gets in line behind you, like a very large dog."]);g.follow=P;g.path.clear();q.scene_off();G.S.flags["button"]=true;G.S.flags["golem_walk"]=true;G.ui.toast("The golem follows you. Take it back to Threadwell.")
+## it grabs an enemy and throws it
+func _fling(g:Npc,e:Enemy)->void:
+	g.rig.strike("throw",.42,.14,.5);e.stun=maxf(e.stun,.5);await q.wait(.45)
+	if not is_instance_valid(e) or not e.alive() or not is_instance_valid(g):return
+	var u:Vector3=e.position-g.position;u.y=0.;u=u.normalized().rotated(Vector3.UP,randf_range(-.5,.5));var W=G.world;var a:=e.position;var b:Vector3=W.slide(a,Vector2(u.x,u.z)*4.6,e.rad);G.audio.play("clang",-4.);var t:=0.
+	while t<.55 and is_instance_valid(e) and e.alive():
+		t+=q.dt();e.stun=maxf(e.stun,.8);var k:=minf(1.,t/.55);e.position=a.lerp(b,k)+Vector3(0,sin(k*PI)*1.9,0);e.rig.rotation.z=sin(k*PI)*.9;await q.f()
+	if is_instance_valid(e):e.position.y=0.;e.rig.rotation.z=0.
+	if is_instance_valid(e) and e.alive():G.audio.play("boom",-4.);G.stage.shake=.12;G.fx.puff(e.position,18,Color("a8a0b8"));G.fx.spark(e.position+Vector3(0,.4,0),24,Color("ffd090"),4.);e.take(e.maxhp*.34,g.position,{"quiet":true})
+## three blows, and the way is open. Then the roof comes down, and it holds it up for you
+func _smash(g:Npc,at:Vector3)->void:
+	var W=G.world;var P:=G.player;var w:MeshInstance3D=W.find("rockwall0",at.x,at.z,4.);q.scene_on();g.path.clear();q.cam(at+Vector3(0,0,-1.4));await q.you_to(walkable(at+Vector3(-2.6,0,-5.4)),at);g.walk([walkable(at+Vector3(0,0,-2.4),.8)],2.6)
+	var tt:=0.
+	while not g.path.is_empty() and tt<3.:tt+=q.dt();await q.f()
+	for k in 3:
+		g.yaw=0.;g.rig.strike("slam",.55,.12,.45);await q.wait(.6);G.audio.play("boom");G.stage.shake=.16+.06*k;G.fx.puff(at+Vector3(0,.4,-.8),30,Color("a8a0b8"));G.fx.spark(at+Vector3(0,1.4,-.8),40,Color("c8c0d8"),6.,.8,Vector3(0,2,-2),4.)
+		if w:W.drop_prop(w)
+		if k<2:w=W.prop("rockwall%d"%(k+1),at.x,at.z,0.,1.,true)
+		else:_bits(at)
+		await q.wait(.75)
+	G.audio.play("break");await q.wait(.4)
+	# a last big rock falls, right where you stand
+	var ro:=G.fx.model("boulder3",2.2);q.temp.append(ro);var top:=P.position+Vector3(0,7.,0);ro.position=top;G.audio.play("roll");G.stage.shake=.1;P.rig.want_kneel=true;P.face(g.position-P.position);g.position=walkable(P.position+Vector3(.9,0,.5),.5);g.yaw=atan2(P.position.x-g.position.x,P.position.z-g.position.z)+.6;g.rig.strike("roar",.3,.2,2.);var t:=0.
+	while t<.5:t+=q.dt();ro.position=g.position+Vector3(-.2,lerpf(8.,3.1,minf(1.,t/.5)),0);await q.f()
+	G.audio.play("clang");G.stage.shake=.22;G.fx.puff(ro.position,20,Color("a8a0b8"));await q.wait(.9);G.audio.play("break");_bits(ro.position);q.temp.erase(ro);ro.queue_free();await q.wait(.5);P.rig.want_kneel=false
+	await q.say(["|A big rock comes down from the roof, right above you. The golem catches it with both hands and crushes it.","golem|KEEP IT DOWN."]);q.scene_off()
+func _bits(at:Vector3)->void:   ## pieces that fly off and lie down
+	var L:=[]
+	for k in 12:
+		var m:=G.fx.model("boulder3",randf_range(.25,.6));q.temp.append(m);m.position=at+Vector3(randf_range(-2,2),randf_range(.4,1.6),0);L.append([m,Vector3(randf_range(-4,4),randf_range(3,6),randf_range(-2.5,3.5))])
+	var t:=[0.];q.every(func(dt):
+		t[0]+=dt
+		if t[0]>2.6:return
+		for p in L:
+			if not is_instance_valid(p[0]):continue
+			p[1].y-=14.*dt;p[0].position+=p[1]*dt;p[0].rotation+=Vector3(3,1,2)*dt
+			if p[0].position.y<0.:p[0].position.y=0.;p[1]=Vector3(p[1].x*.4,-p[1].y*.3,p[1].z*.4)
+			if t[0]>1.8:p[0].scale*=maxf(0.,1.-dt*5.))
 func button()->void:
 	var W=G.world;var P:=G.player;var c=W.spot("plaza");var b=golem_here();G.S.flags.erase("golem_walk");var pl=q.npc("weaver","polly",walkable(c+Vector3(-1.6,0,1.8)),.6);var N:=gather([["folk","silas",3.6,2.4],["folk","moss",-3.8,.4],["folk","thea",3.4,-.6]],c);q.obj("Take the golem to Polly in the square.",pl);await q.near(pl,5.);q.scene_on();q.cam(c+Vector3(0,0,2.));b.follow=null;q.walk(b,[walkable(c+Vector3(1.,0,1.5),.9)],3.,false);await q.you_to(walkable(c+Vector3(-.2,0,4.)),pl);var tb:=0.
 	while not b.path.is_empty() and tb<4.:tb+=q.dt();await q.f()
@@ -196,7 +274,7 @@ static func _twist()->ImageTexture:   ## strands that wind around each other
 # ---------------------------------------------------------------- A Polite Offer
 func arrest()->void:
 	var W=G.world;var P:=G.player;var f0=W.spot("fire");var c=q.npc("corvin","corvin",walkable(f0+Vector3(1.8,0,.6)),0.);q.obj("Somebody is waiting for you by the fire.",c);await q.use(c,"Talk to the stranger",2.2);q.scene_on()
-	await q.say(["corvin|Good evening. You must be the thief everyone is looking for. Please don't run. My name is Corvin Vale, and I only want to talk.","corvin|I'm a Collector, so I work for Queen Maren. I've been following you since Starbrook, because I have an offer for you.","corvin|It's a very good offer. But the last three people I made it to ran away before I had finished. So I have to make sure that you stay.","corvin|I'm truly sorry about this."]);G.audio.play("thud");G.stage.shake=.1;G.ui.fade_c=Color(.03,.03,.06);await q.fade_out(.12);await q.cards(["Then something hits you on the head, and everything goes dark."]);_stash()
+	await q.say(["corvin|Good evening. You must be the thief everyone is looking for. Please don't run. My name is Corvin Vale, and I only want to talk.","corvin|I'm a Collector, so I work for Queen Maren. I've been following you since Starbrook, because I have an offer for you.","corvin|The Queen ordered me to arrest you. But I need your help, so I'm going to do this my own way.","corvin|I can't let you walk away before you've heard me out. I'm sorry about this."]);G.audio.play("thud");G.stage.shake=.1;G.ui.fade_c=Color(.03,.03,.06);await q.fade_out(.12);await q.cards(["Then something hits you on the head, and everything goes dark."]);_stash()
 func _stash()->void:
 	var S:=G.S
 	if S.flags.has("stash"):return
@@ -227,7 +305,7 @@ func cell()->void:
 	await q.say(["|The chest has a tag on it, in very neat handwriting: \"Property of the thief. Please do not touch.\""]);gl.queue_free();q.bye(a);q.bye(b2);_unstash();G.audio.play("equip");P.rig.play("free_hold",1.2);q.scene_off();G.ui.toast("All your things are here. Somebody even cleaned them.");await q.wait(1.2)
 func offer()->void:
 	_unstash();var W=G.world;var P:=G.player;var c0=W.spot("corvin");var c=q.npc("corvin","corvin",walkable(c0+Vector3(1.6,0,-1.2)),-.8);q.obj("Corvin Vale is waiting for you. The table is set for two.",c);await q.near(c,4.);q.scene_on();await q.you_to(walkable(c0+Vector3(-1.4,0,.6)),c);q.cam(c0)
-	await q.say(["corvin|There you are! It took you only four minutes. I put that spoon under the bed, you know. I didn't want you to feel like a prisoner.","corvin|You can leave whenever you like. But you came to my table, so let me tell you what this is about.","corvin|The Queen will forgive you everything. The wisps, the seals, all the magic you carry. This is your pardon, and she has already signed it.","corvin|She asks for one thing. The Void Regent sits in his keep in the Ghostwood and drains the magic out of our land. She wants you to stop him."]);var k=await q.ask([],["She wants me to kill him.","And then I can go home?"])
+	await q.say(["corvin|You got out in four minutes! I hid that spoon for you. My orders were to lock you up, and nobody said that I had to do it well.","corvin|Now I can tell the Queen that you escaped. But first, please hear what she's offering.","corvin|The Queen will forgive you everything. The wisps, the seals, all the magic you carry. This is your pardon, and she has already signed it.","corvin|She asks for one thing. The Void Regent sits in his keep in the Ghostwood and drains the magic out of our land. She wants you to stop him."]);var k=await q.ask([],["She wants me to kill him.","And then I can go home?"])
 	await q.say(["corvin|Yes. That's what it means. I don't like saying it, and I won't pretend it's something nicer." if k==0 else "corvin|Then you can go home, and no Collector will ever knock on your door again. You have the Queen's word."])
 	await q.say(["|No more posters and no more hiding. You could go back to Starbrook and stay there. And the stars would be safe.","|You take the pardon. It is tied with a blue ribbon."]);q.scene_off();G.S.flags["pardon"]=true
 func tea()->void:
@@ -244,8 +322,8 @@ func picture()->void:
 		await q.each(A,"Pieces",2.)
 		if q.has_meta("e"):await q.beat(q.get_meta("e"));q.remove_meta("e")
 		await q.say(["|The three pieces fit together. They show a young thief who runs through the night with a star in his hands.","|He wears the mark of the Void Regent. So he stole a star right out of the sky. No wonder it's getting dark."]);q.mark_here("pic","start")
-	q.obj("Somebody at the big loom has stopped weaving.","boss");await q.boss("loom-mother","boss",{"say":["loom|I am the Loom Mother, and I weave what really happened. I tore up this picture so that nobody would misunderstand it.","loom|Now you've sewn it back together. You see a thief stealing a star, and that's exactly the mistake I was afraid of."],"at_half":"Her nets come faster now. Step aside when she throws one!"});q.won("m3a");q.scene_on()
-	await q.say(["loom|You think that he is running away with the star. Look again, child.","loom|Look at the place he is running to."]);q.key_half(3,"l");await q.wait(2.);await q.say(["|You look again. He's running toward a deep, black hole in the ground. But why would a thief bring a star there?"]);q.scene_off()
+	q.obj("Somebody at the big loom has stopped weaving.","boss");await q.boss("loom-mother","boss",{"stay":"loom","say":["loom|I am the Loom Mother, and I weave what really happened. I tore up this picture so that nobody would misunderstand it.","loom|Now you've sewn it back together. You see a thief stealing a star, and that's exactly the mistake I was afraid of."],"at_half":"Her nets come faster now. Step aside when she throws one!"});q.won("m3a");q.scene_on()
+	await q.say(["loom|You think that he is running away with the star. Look again, child.","loom|Look at the place he is running to. And take the key. You'll need it down there."]);await q.key_drop(3,"l",q.fell,"Pick up the half of the black key.");await q.wait(1.8);q.scene_on();await q.say(["|You look again. He's running toward a deep, black hole in the ground. But why would a thief bring a star there?"]);q.scene_off()
 # ---------------------------------------------------------------- The Warden's Doors
 func doors()->void:
 	var W=G.world;var P:=G.player;var D:=[[-24.,1.1],[3.4,.1],[25.8,1.5]];var B:=[]
@@ -255,12 +333,12 @@ func doors()->void:
 			W.leaf(n_+"a","doorbar",d[0],d[1]-2.32,-90.,1.35,105.,false);W.leaf(n_+"b","doorbar",d[0],d[1]+2.32,90.,1.35,-105.,false)
 			for u in[-1,1]:for k in 2:var pz:float=d[1]+u*(3.3+k*1.9);if W.raw(d[0],pz-u*.8)<0.:L.append(q.prop("barsw",Vector3(d[0],0,pz),90.,1.,true))
 			B.append(L)
-		q.obj("Go into the first hall.","h1");await q.near("h1",6.);var b:Boss=G.spawn("tungsten-warden",walkable("h1")+Vector3(3,0,0),{"lv":G.lv()});b.immune=true;b.dmgv*=.45;q.scene_on();q.cam(b);await q.wait(.8);await q.say(["|This is the Tungsten Warden. It has guarded these halls for longer than anyone can remember, and it keeps every door locked.","|Your weapon can't even scratch it. But when it hits the ground, the whole hall shakes, and so do the locks."]);q.scene_off();b.begin();G.no_exit=true;G.arena=Vector3.INF;b.mt=3.
+		q.obj("Go into the first hall.","h1");await q.near("h1",6.);var b:Boss=G.spawn("tungsten-warden",walkable("h1")+Vector3(3,0,0),{"lv":G.lv()});b.immune=true;b.dmgv*=.45;q.scene_on();q.cam(b);await q.wait(.8);await q.say(["|This is the Tungsten Warden. It has guarded these halls for longer than anyone can remember, and it keeps every door locked.","|Your weapon can't even scratch it. But when it hits the ground, the whole hall shakes, and so do the locks."]);q.scene_off();b.begin();_cracks(b);G.no_exit=true;G.arena=Vector3.INF;b.mt=3.
 		for i in 3:
 			var at:=Vector3(D[i][0],0,D[i][1]);var seen:={};q.set_meta("bot",func(P2,I,bt)->bool:
 				if bt.danger(P2.position)!=null or P2.position.distance_to(at)<7.:return false
 				var v=G.world.path_dir(P2.position,at-Vector3(4.,0,0));I.fake_move=Vector2(v.x,v.z);return true)
-			q.obj("Make it hit the ground close to the locked door. Jump over the wave, or dash through it.",at);var open:=[false]
+			q.obj("Make it hit the ground close to the locked door. Dash through the wave.",at);var open:=[false]
 			while not open[0]:
 				q.note="Doors: %d of 3"%i
 				if b.mt>4.5:b.mt=4.5
@@ -273,6 +351,7 @@ func doors()->void:
 				b.home=P.position
 				if b.st in["home","idle"]:b.st="chase"
 				await q.f()
+			b.set_meta("crack",[.45,.68,.9][i])
 			await q.wait(.45);G.audio.play("break");G.stage.shake=.22
 			G.fx.puff(at,16,Color("c0b8c8"));G.fx.spark(at+Vector3(0,1.1,0),26,Color("ffd090"),4.5);W.swing("wd%da"%i,"open",.7,false);W.swing("wd%db"%i,"",.7,false)
 			G.ui.toast(["The first door is open.","The second door is open.","The last door is open."][i])
@@ -280,7 +359,21 @@ func doors()->void:
 			if i==1:hunter(W.spot("h3")+Vector3(5.5,0,-3.),["|At the far end of the hall stands the pale figure again. It looks at you, and then it's gone."])
 		q.remove_meta("bot");q.note="";G.no_exit=false;for h in G.fx.haz:h.cancel()
 		G.audio.boss(false);G.ui.boss_bar(null);G.boss=null;G.enemies.erase(b);G.fx.puff(b.position,40,Color("a8a0b8"));b.queue_free();q.mark_here("doors","h3")
-	q.obj("The Warden has gone ahead to the last room.","boss");q.every(func(_d):if G.boss and is_instance_valid(G.boss) and G.boss.alive() and randf()<(.25 if G.boss.hp>G.boss.maxhp*.5 else .55):G.fx.rise(G.boss.position+Vector3(0,.6,0),1,Color("ffc060"),1.1,2.6));await q.boss("tungsten-warden","boss",{"r":9.,"say":["|The Warden is standing in front of the last door. The falling doors have cracked its armor, and light shines through.","|This time you can hurt it. But it still won't let you pass."],"at_half":"Now it sends three waves at a time!"});q.won("m3b");q.scene_on();await q.say(["|The Warden sits down slowly, like someone at the end of a very long day.","|The other half of the key is in its hand. It held on so tight that the metal is bent."]);q.key_half(3,"r");await q.wait(2.);q.scene_off()
+	q.obj("The Warden has gone ahead to the last room.","boss");q.every(func(d):
+		var w:Node=null
+		for e in G.enemies:if is_instance_valid(e) and e.slug=="tungsten-warden":w=e   # also while the talk before the fight still runs
+		if w==null:return
+		if not w.has_meta("crack"):w.set_meta("crack",.9);w.set_meta("crk",.9);w.rig.param("crack",.9);_cracks(w)
+		if not w.alive():return
+		if w.hp<=w.maxhp*.5:w.set_meta("crack",1.3)
+		if randf()<(.25 if w.hp>w.maxhp*.5 else .55)*d*60.:G.fx.rise(w.position+Vector3(0,.6,0),1,Color("ffc060"),1.1,2.6))
+	await q.boss("tungsten-warden","boss",{"stay":"warden_","r":9.,"say":["|The Warden is standing in front of the last door. It hit the ground so hard, again and again, that its own armor cracked. Now light shines through.","|This time you can hurt it. But it still won't let you pass."],"at_half":"Now it sends three waves at a time!"});q.won("m3b");q.scene_on();await q.say(["|The Warden sits down slowly, like someone at the end of a very long day.","|It opens its big hand and drops the other half of the key. It held on so tight that the metal is bent."]);await q.key_drop(3,"r",q.fell,"Pick up the half of the black key.");await q.wait(1.8)
+func _cracks(w)->void:   # light breaks out of the Warden's armor: more with every door it hits, most below half its health
+	var B:=[w]
+	q.every(func(d):
+		if not is_instance_valid(B[0]):return
+		var x:Node=B[0];var c:float=x.get_meta("crk",0.);var to:float=x.get_meta("crack",0.)
+		if c<to:c=minf(to,c+d*.35);x.set_meta("crk",c);x.rig.param("crack",c))
 func _beds()->void:
 	var W=G.world;var r=q.run;var seen:=[false];var at=W.spot("beds")+Vector3(0,0,1.);Fill.use(at,"Read the letters",func():
 		if not seen[0]:seen[0]=true;G.ui.say([["","Row after row of empty beds, all neatly made. On every pillow lies a letter."],["","\"Thank you for giving some of your magic. It bought us one more night. Sleep well, and go home safely tomorrow. A.\""],["","Every letter carries the Regent's mark, and he signed them all by hand."]]),2.4,func():return q.run==r and not seen[0])

@@ -201,7 +201,10 @@ func prop(n:String,x:float,z:float,yaw:=0.,sc:=1.,hit:=true,mat:ShaderMaterial=n
 	if h.is_empty():return mi
 	mi.mesh=Bank.mesh([["prop/"+n,"a"]],false);mi.material_override=mat if mat else prop_mat;mi.position=Vector3(x,.012 if n in["seal","bridge","web"] else 0.,z);mi.rotation.y=deg_to_rad(yaw);mi.scale=Vector3.ONE*sc*Bank.U*(1. if h.get("unit",1.)==1. else 1.);mi.set_meta("n",n);add_child(mi);props.append(mi);mi.extra_cull_margin=5.
 	var c=h.get("col",0)
-	if hit and n not in["bridge","seal","web"]:
+	if hit and n=="arch":   # you walk through under it: only the two trunks are solid
+		var ya_:=deg_to_rad(yaw)
+		for q in[-1.84,1.84]:solid_box(x+cos(ya_)*q*sc,z-sin(ya_)*q*sc,.26*sc,.24*sc,ya_)
+	elif hit and n not in["bridge","seal","web"]:
 		var hx:=0.;var hz:=0.
 		if c is Array:hx=c[0];hz=c[1]
 		else:hx=c;hz=-1.
@@ -228,7 +231,7 @@ func _process(dt:float)->void:
 		var n:MeshInstance3D=f[0];f[2]=lerpf(f[2],randf_range(.74,1.26),.5);n.scale=Vector3(f[1]*(1.12-(f[2]-1.)*.5),f[1]*f[2],f[1]);n.rotation.z=lerpf(n.rotation.z,randf_range(-.24,.24),.45)
 		if f[3] and is_instance_valid(f[3]):
 			(f[3].material_override as ShaderMaterial).set_shader_parameter("k",.22+(f[2]-1.)*.34)
-			if randf()<.035 and G.fx and G.player and G.player.is_inside_tree():G.fx.rise(n.global_position+Vector3(0,.3,.1),1,Color("ffb050"),.12,.9)
+			if randf()<.035*60.*get_process_delta_time() and G.fx and G.player and G.player.is_inside_tree():G.fx.rise(n.global_position+Vector3(0,.3,.1),1,Color("ffb050"),.12,.9)
 ## doors that swing: they stop you while they are shut
 var leafs:={}
 func leaf(k:String,n:String,x:float,z:float,yaw:float,sc:float,deg:float,open:=false)->MeshInstance3D:

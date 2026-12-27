@@ -10,6 +10,7 @@ func _ready()->void:
 	await get_tree().process_frame
 	var S:=G.fresh("Robin",a.get("cls","melee"),{"body":a.get("body","neither"),"skin":a.get("skin","fair"),"hair":a.get("hc","brown"),"style":a.get("style","short"),"eyes":"blue","beard":a.get("beard","none"),"cloth":a.get("cloth","red")});G.S=S;S.opt={};G.start_gear(S.cls);G.in_game=true;G.changing=false;G.busy=false
 	if a.has("from"):prep(a.from)
+	if a.has("ck"):for c_ in str(a.ck).split(","):G.quest.ck[c_]=true
 	if a.has("ak"):Ak.toggle()
 	if a.has("step"):S.step=int(a.step)
 	if a.has("lv"):S.lv[S.cls]=int(a.lv)
@@ -54,6 +55,7 @@ func _ready()->void:
 		G.player.refresh(true);G.player.revive();G.enter(a.get("map","d%d"%ar if a.has("keys") or a.has("day") else ["","broken_trees","cliff_nest","great_loom","keep","towers","dark_island"][ar]),a.get("spot",""));S.safe={"map":G.map_id,"spot":"fire" if G.world.spots.has("fire") else ""};G.quest.arrived();stage_="go";return
 	if a.has("side"):   # one of the side quests: --side=collectors --si=0
 		G.S.side=a.side;var si:=int(a.get("si","0"));G.S.q=int(G.quest.sides[a.side][si].from);prep(G.quest.list[G.S.q].id);G.S.flags["sides_open"]=true;G.S.side_q={"i":si,"step":0};G.S.track="side";G.player.refresh(true)
+	if a.has("load"):G.S=G.fix(JSON.parse_string(FileAccess.get_file_as_string(a.load)));print("loaded ",G.S.q," ",G.quest.list[G.S.q].id);G.player.refresh(true)   # --load=FILE: go on from a save, also one of an older version (--dump writes one)
 	var st:Dictionary=G.quest.step();var m:String=a.get("map",st.get("map","starbrook"));G.enter(m,a.get("spot",st.get("at","")));G.quest.arrived();stage_="go"
 var stage_:="";var asked:=0
 func gear(tr:int)->void:
@@ -99,7 +101,7 @@ func ui_()->void:
 		for p in DB.PART:S.parts.append(DB.PART[p][0])
 		var C:=DB.item("chest",S.cls,6);C.id=77;S.inv.append(C);sc.sel=C])
 	L.append_array([["follow",null],["perks",null],["moves",null],["quests",func():sc.qtab=2;G.feats.got={"town1":1,"m1a":1,"m1b":1,"b1":1,"set":1,"town2":1,"end_give":1}],["quests",func():sc.qtab=1],["bag",func():sc.qtab=0;G.feats.show_=[[G.feats.L[7],0.6]]],["menu",func():G.dev_on()],["map",func():sc.map_tab=2],["map",func():sc.map_tab=3],["bag",func():sc.bag_tab=0]])
-	L.append_array([["forge",func():S.towns["2"]={"n":3.,"t":Time.get_unix_time_from_system()};S.tools={"hatchet":1,"pickaxe":0};S.mats.m2=3;sc.ftab=1],["help",func():sc.htab=1],["help",func():sc.htab=2],["stand",func():Stands.cls="ranged"],["stand",func():Stands.cls=S.cls],["closet",func():S["closet"]=[DB.item("chest","magic",2)]],["options",null]])
+	L.append_array([["forge",func():S.towns["2"]={"n":3.,"t":Time.get_unix_time_from_system()};S.tools={"hatchet":1,"pickaxe":0};S.mats.m2=3;sc.ftab=1],["help",func():sc.htab=1],["help",func():sc.htab=2],["craft",func():sc.ctab=1;sc.sel=S.wear.get("chest") if S.wear.get("chest") and DB.can_raise(S.wear.chest) else {}],["craft",func():sc.ctab=1;var N_:=DB.item("ring","",2);N_.id=901;N_.tm=3;N_.en=["study",1];S.inv.append(N_);sc.sel=N_],["forge",func():S.rare=DB.RARE.keys();sc.ftab=4;sc.rsel="cragjaw";sc.sel=S.weapons[0]],["forge",func():S.rare=DB.RARE.keys();sc.ftab=4;sc.rsel="fallen-titan"],["bag",func():var A_:=DB.item("ring","",3);A_.id=902;S.inv.append(A_);S.wear["ring1"]=DB.item("ring","",2);S.wear["ring2"]=DB.item("ring","",1);sc.equip(A_)],["closet",func():S["closet"]=[DB.item("chest","magic",2)]],["options",null]])
 	var from:=int(a.get("i","0"));var n:=int(a.get("n","99"))
 	for i in range(from,mini(L.size(),from+n)):
 		var q=L[i];if q[1]:q[1].call()
@@ -436,8 +438,11 @@ func say_(s:String)->void:print("%6.1f s  %s"%[t/60.,s])
 func _process(_dt:float)->void:
 	if stage_=="":return
 	t+=1;var P:=G.player;var I:=G.input;I.fake_move=Vector2.ZERO;I.fake={}
-	if a.has("pics"):RenderingServer.render_loop_enabled=t%int(a.get("every","60"))>=int(a.get("every","60"))-3 or t%int(a.get("every","60"))==0
-	if a.has("pics") and t%int(a.get("every","60"))==0:snap("%04d"%(t/int(a.get("every","60"))))
+	if a.has("weak") and G.boss and is_instance_valid(G.boss) and not G.boss.immune:G.boss.hp=minf(G.boss.hp,G.boss.maxhp*float(a.weak))   # --weak=.6: short boss fights, to see the scene behind them
+	var ev:=int(a.get("every","60"));var on_:=t>=60*int(a.get("skip","0"))   # --skip=20: no pictures for the first 20 seconds
+	if a.has("pics"):RenderingServer.render_loop_enabled=on_ and (t%ev>=ev-3 or t%ev==0)
+	if a.has("pics") and on_ and t%ev==0:snap("%04d"%(t/ev))
+	if a.has("trace") and t%600==0:print("  trace %d s at %v goal %s atk %s foes %s"%[t/60,P.position.snapped(Vector3.ONE*.1),G.quest.marker(),P.atk,G.enemies.filter(func(e):return e.alive() and e.position.distance_to(P.position)<14.).map(func(e):return "%s %d %.0f %s"%[e.slug,e.hp,e.position.distance_to(P.position),e.st])])
 	air()
 	if stage_=="arena":
 		if P.ko:say_("KO");finish();return
@@ -584,7 +589,7 @@ func _fight(P:Player,I)->void:
 			if s>bs:bs=s;best=v
 		mv=best
 		if P.dash_n>0 and P.dash_t<=0. and float(h.o.w)-h.t<.45:I.fake_hit["dash"]=true
-		if G.has_shield() and P.block_cd<=0. and P.dash_n==0:I.fake["block"]=true
+		if G.has_shield() and P.dash_n==0:I.fake["block"]=true
 	else:
 		var want:=rng*.75+e.rad if ml else rng*.7
 		if l>want or not G.world.sees(P.position,e.position):mv=G.world.path_dir(P.position,e.position)
@@ -616,7 +621,7 @@ func _fight(P:Player,I)->void:
 		if w!=Vector3.ZERO:
 			mv=w;I.fake.erase("attack")
 			if P.dash_n>0 and P.dash_t<=0. and P.atk!="":I.fake_hit["dash"]=true
-			if G.has_shield() and P.block_cd<=0.:I.fake["block"]=true
+			if G.has_shield():I.fake["block"]=true
 	if P.hp<P.maxhp*.4 and P.flask>0 and P.drink<=0.:I.fake_hit["flask"]=true
 	I.fake_move=Vector2(mv.x,mv.z)
 var way_:=[]
@@ -928,7 +933,7 @@ func ench_()->void:
 		if pre.is_valid():pre.call()
 		var h:=e.hp;P.strike(e,1.,o);return h-e.hp
 	var hurt:=func(i:Dictionary,pre:=Callable(),share:=1.)->float:
-		var e:Enemy=foe.call(.5);P.hp=P.maxhp*share;P.since_d=9.;P.blocking=false;P.block_cd=0.;P.ghost=0.;P.dash_t=0.;P.got25=0;P.fight_shield=0.;P.once={};P.fight_t=0.;P.held_safe=0.;P.hold_t=0.;P.knock=Vector3.ZERO
+		var e:Enemy=foe.call(.5);P.hp=P.maxhp*share;P.since_d=9.;P.blocking=false;P.ghost=0.;P.dash_t=0.;P.got25=0;P.fight_shield=0.;P.once={};P.fight_t=0.;P.held_safe=0.;P.hold_t=0.;P.knock=Vector3.ZERO
 		if pre.is_valid():pre.call()
 		var h:=P.hp;P.take({"d":300.,"c":"melee","m":1.,"src":e}.merged(i,true),e.position);return h-P.hp
 	var bl:=func():P.blocking=true;P.yaw=PI*.5
@@ -945,7 +950,7 @@ func ench_()->void:
 		return tot,
 	"thorny":func():hurt.call({});return 5e5-G.enemies[0].hp,"coat":func():return hurt.call({"big":true}),"rest":func():P.fight_t=9.;P.hp=100.;return -1.,"march":func():return -1.,"loose":func():P.held_safe=0.;P.ghost=0.;P.hold(2.);return P.hold_t,"firm":func():hurt.call({"big":true});return P.knock.length(),
 	"nimble":func():P.quick=0.;return P.speed() if P.has_method("speed") else -1.,"steady":func():P.drink=0.;P.flask=3;P.hp=10.;P._flask();var d:=P.drink;P.drink=0.;return d,"neat":func():return P.en("neat"),"heel":func():return G.dash_back(),"soles":func():return P.en("soles"),"away":func():return -1.,
-	"brace":func():hurt.call({},bl);return P.block_cd,"walls":func():return hurt.call({},bl),"shove":func():hurt.call({},bl);return G.enemies[0].slow,"catch":func():return hurt.call({},bl,.5),
+	"brace":func():return hurt.call({},bl),"walls":func():return hurt.call({},bl),"shove":func():hurt.call({},bl);return G.enemies[0].slow,"catch":func():return hurt.call({},bl,.5),
 	"slip":func():P.dash_n=2;P.dash_t=0.;P.hold_t=0.;P.drink=0.;P._dash(Vector3(1,0,0));var d:=P.dash_far;P.dash_t=0.;return d,"cover":func():return hurt.call({},func():P.since_d=1.),"cloak":func():return dmg.call(.5,{},1,func():P.dash_n=2;P.dash_t=0.;P._dash(Vector3(1,0,0));P.dash_t=0.),"wind_":func():return -1.,
 	"find":func():
 		var n:=0

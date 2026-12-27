@@ -2,7 +2,7 @@
 
 A one player story game for Windows, made in Godot 4. Six areas, 49 quests, 18 bosses, three classes and two endings.
 
-**Version 2.4.2**
+**Version 2.5**
 
 How to install and play, with all controls: [README.txt](README.txt).
 

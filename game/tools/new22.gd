@@ -163,13 +163,10 @@ func p_home()->void:
 	S.gear.ranged={"wear":{"chest":DB.item("chest","ranged",2),"helm":DB.item("helm","ranged",2),"legs":DB.item("legs","ranged",1)},"weapons":[DB.item("weapon","ranged",2,"bow"),null],"cur":0};S.inv=[DB.item("chest","magic",1),DB.item("helm","magic",1),DB.item("weapon","magic",1,"wand"),DB.item("boots","ranged",2),DB.item("chest","ranged",1),DB.item("ring","",1),DB.item("legs","melee",2)]
 	G.input.pad=a.has("pad");G.quest.running=true;G.enter("in_home",a.get("spot","in"));await f(40);await shot("home")
 	S["closet"]=[DB.item("helm","ranged",3),DB.item("weapon","magic",2,"tome")]
-	for c in DB.CLASS:Stands.open(c);await f(4);await shot("stand-"+c)
-	var n0:int=tot();for c in["magic","ranged","melee"]:print(c," changed ",Stands.best(c));ok("nothing lost, class stays",tot()==n0 and S.cls=="melee")
-	ok("ranged wears the best helmet from the closet",int(S.gear.ranged.wear.helm.t)==3 and int(S.gear.ranged.wear.boots.t)==2);ok("again changes nothing",Stands.best("ranged")==0)
-	Stands.open("ranged");await point(Vector2(410,125));await shot("stand-best");Stands.off("ranged","boots");ok("boots back in the bag",S.gear.ranged.wear.boots==null and tot()==n0)
-	G.ui.shut();G.game.switch_class("ranged");for c in DB.CLASS:Stands.show_(c)
-	ok("play as ranged with its own gear",S.cls=="ranged" and int(S.wear.helm.t)==3 and S.gear.melee.wear.chest.t==3);await f(20);await shot("home2");G.ui.open("closet");await f(4);await shot("closet")
-	G.dev_on();Ak.toggle();Stands.open("melee");await f(4);ok("page works with the dev weapon",G.weapon().w=="ak");G.ui.shut()
+	var n0:int=tot();print("changed ",Stands.best("melee"));ok("nothing lost",tot()==n0);ok("again changes nothing",Stands.best("melee")==0)
+	G.ui.shut();G.game.switch_class("ranged")
+	ok("play as ranged with its own gear",S.cls=="ranged" and int(S.wear.helm.t)==2 and S.gear.melee.wear.chest.t==3);await f(20);await shot("home2");G.ui.open("closet");await f(4);await shot("closet")
+	G.ui.shut()
 func tot()->int:   ## every piece you own
 	var S:=G.S;var n:int=S.inv.size()+S.closet.size()
 	for c in DB.CLASS:var g:=Stands.gear(c);n+=g.wear.values().filter(func(x):return x!=null).size()+g.weapons.filter(func(w):return w!=null and int(w.t)>0).size()

@@ -60,7 +60,7 @@ x,z=m.spots['maze_in'];m.ways.append(([(-38,12),(x-4,z),(x,z)],1.9));m.paths.app
 for i,q in enumerate(m.dead[:4]):m.spots[f'm{i+1}']=list(q)
 m.groups=[[m.spots['m1'][0],m.spots['m1'][1],['thorn-slinger']],[m.spots['m2'][0],m.spots['m2'][1],['thorn-slinger','candle-wisp']],[-48,-14,['goldhorn-ram']],[-47,32,['briar-boar','candle-wisp']]];m.node('g8 -48 -14 8;g9 -47 32 8')
 m=Map('north_road',1,'The North Road',116,104);m.exit('brook_road s -14;bellridge n 26').node('start -14 40 7;gate -20 -26 9;mid 4 6 8;up 26 -38 7;b1 -36 10 8;b2 34 -4 8');m.way('brook_road-start start-mid mid-up up-bellridge mid-gate',3.2)
-lair(m,-20,-32);m.prop('arch',4,30);m.prop('arch',-14,-14)
+lair(m,-20,-32);m.prop('arch',-14.1,46);m.prop('arch',-15.1,-13.2)
 # ================= Greyfog Ridge
 m=Map('camps',2,'Between Two Fires',128,92);m.exit('bellridge w 4;widow_village n -10;threadwell e 18').node('start -50 4 7;red -18 14 13;mid 8 -6 7;purple 34 -10 13;b1 -30 -26 8;b2 20 32 8');m.way('bellridge-start start-red red-mid mid-purple purple-threadwell mid-widow_village',3)
 for x,z in((-25,8),(-20.6,4.6),(-10,10)):m.prop('tentc%d'%(x<-24 or x>-12),x,z,{-25:12,-20.6:0,-10:-14}[x],1.05)
@@ -68,10 +68,12 @@ for x,z in((30,-18),(39,-17),(44,-9)):m.prop('tentv%d'%(x>43),x,z,{30:10,39:-6,4
 m.prop('fire',-18.4,18.6);m.lit(-18.4,18.6,6,'ff9a40');m.prop('fire',35,-14.2);m.lit(35,-14.2,6,'ff9a40')
 for x,z in((-22,18),(-13,18.6),(30,-5),(40,-4)):m.prop('crate',x,z,15)
 m.spots.update(badge=[-10,13.4],drop=[40,-13],r1=[-26,14],r2=[-12,21],v1=[28,-10],v2=[40,-2]);m.groups=[[-30,-26,['bloodmane-wolf']],[20,32,['ridge-bear','crag-spitter']],[-44,30,['fog-caller','crag-spitter']]];m.node('g8 -44 30 7')
-m=Map('wolf_slope',2,"The Wolf's Slope",112,100);m.exit('bellridge s -10;cliff_nest n 20').node('start -10 38 7;wolf -30 -12 10;mid 6 6 8;up 20 -34 7;b1 34 -8 8;b2 36 28 8');m.way('bellridge-start start-mid mid-up up-cliff_nest mid-wolf',3);m.prop('boulder2',-37,-20,0,1.8);m.prop('boulder2',-24,-21,20,1.8);m.prop('arch',-30,-20)
+m=Map('wolf_slope',2,"The Wolf's Slope",112,100);m.exit('bellridge s -10;cliff_nest n 20').node('start -10 38 7;wolf -30 -12 10;mid 6 6 8;up 20 -34 7;b1 34 -8 8;b2 36 28 8');m.way('bellridge-start start-mid mid-up up-cliff_nest mid-wolf',3);m.prop('boulder2',-37,-20,0,1.8);m.prop('boulder2',-24,-21,20,1.8);m.prop('arch',8.9,-3.9)
 m=Map('cliff_nest',2,"Cragjaw's Cliff",86,136);m.exit('wolf_slope s 0;shrine_snow e -46').node('start 0 56 8;c1 -14 38 7;c2 12 22 7;c3 -12 6 7;c4 10 -12 7;boss 0 -40 14');m.way('start-c1 c1-c2 c2-c3 c3-c4 c4-boss boss-shrine_snow',4.)
 m.groups=[[-14,38,['crag-spitter']],[12,22,['crag-spitter','fog-caller']],[-12,6,['quillback']],[10,-12,['crag-spitter','ridge-bear']]]
-for x,z in((6,-51),(-8,-50),(-13,-44)):m.prop('stonehb',x,z,int(x*3))
+for x,z in((6,-51),(-8,-50),(-13,-44)):m.prop('stonehb',x,z,int(x*3)) if x==-13 else 0
+m.prop('nest',0,-49.8);m.pads.append((0,-48.5,7.));m.clear=[(q,-47.,3.) for q in(-4,0,4)];m.fixed=[(0,-49,5,4)]
+for i,(x,z,y) in enumerate(((-1.35,-49.5,8),(.1,-49.9,-3),(1.5,-49.4,-9))):m.prop(f'holdst{i}',x,z,y)
 m=Map('shrine_snow',2,'The Snow Above',134,90);m.exit('cliff_nest w -20;widow_village s 6').node('start -52 -20 7;sh1 -28 -18 8;sh2 4 -24 8;sh3 -10 16 8;gate 42 -10 11;mid 14 4 8');m.way('cliff_nest-start start-sh1 sh1-sh2 sh2-mid mid-widow_village mid-gate sh3-mid',3)
 m.pads.append((-26,-22.6,3.4))
 for i,(x,z) in enumerate(((-26,-23),(4,-27),(-10,13))):m.prop('shrineb',x,z);
@@ -82,18 +84,23 @@ for x,z in((-19,10.6),(18,12),(-41,16)):m.prop('tableset',x,z);m.pads.append((x,
 for n in('l1','l2','l3'):x,z,_=m.nodes[n];m.prop('lantern',x,z-2);m.spots[n]=[x,z-.6]
 # ================= The Loomdeep
 m=Map('rockfall',3,'The Rockfall',118,96);m.exit('threadwell e 0;crown_cell s -20').node('start 46 0 7;golem 4 0 9;p1 -34 -24 8;p2 30 -28 8;p3 28 28 8;wall -24 12 9;low -22 34 7');m.way('threadwell-start start-golem golem-wall wall-low low-crown_cell',3.2)
-for x,z in((-29,4),(-22,3),(-16,7)):m.prop('boulder3',x,z,int(x*7),1.6)
+m.walls+=[(-44,-27.2,17.6,21.6),(-21.,-13,17.6,21.6)];m.spots['rockw']=[-24.1,19.6];m.fixed=[(-24.1,19.6,4,5)];m.notree=[(-24.1,19.6,6,7)];m.clear=[(-24.1,16.6,3.4),(-24.1,23,3.4)]
+for x,z in((-29,4),(-15,10)):m.prop('boulder3',x,z,int(x*7),1.6)
 m=Map('crown_cell',3,'The Crown Cells',112,88);m.exit('rockfall n -18;great_loom e 14').node('cell -40 18.6 3.2;out -39 25.4 4.6;hall -20 14 8;gear 12 -18 8;corvin 24 18 9;up -18 -30 7;mid -8 -8 7');m.loose=('cell',);m.way('rockfall-up up-mid mid-gear gear-corvin corvin-great_loom mid-hall hall-out',3)
 # the prison: one cell with real walls, bars and a door, and a paved hall in front of it
 m.pk=4;m.rects+=[(-40,18.6,8.6,6.6),(-37.5,25.,17,6.4)];m.floors+=[(-40,18.6,9.,7.6),(-37.5,25.,17,6.6)];m.streets=[([(-30,25),(-24,20.5),(-20,14)],2.)]
 m.prop('cellwallw',-40,15.3);m.prop('sidewall',-44.3,18.2);m.prop('sidewall',-35.7,18.2);m.prop('barsw',-42.95,21.3);m.prop('barsw',-40.95,21.3);m.prop('frame',-39.52,21.3);m.prop('barsw',-36.75,21.3);m.leafs.append(['cell','doorbar',-39.52,21.34,0,1.,'l4',-105])
 m.prop('cot',-43.2,17.5);m.prop('bucketp',-36.4,16.5);m.prop('tablep',-38.2,16.3);m.prop('torch3',-33.4,22.4);m.lit(-33.4,22.4,4.4,'ffb060');m.prop('torch3',-45.0,22.7);m.lit(-45.0,22.7,4.4,'ffb060');m.lit(-40,18.6,5,'9fb4e8');m.boxes+=[[-39.9,15.,4.6,.5]]
 m.spots.update(cell=[-40.4,19.],bed=[-42.3,18.2],wall=[-40.3,16.5],cdoor=[-38.7,20.4]);m.fixed=[(-40,20,6.4,6.2)];m.notree=[(-39,20,9,9)];m.clear=[(-39+q,29.5,2.6) for q in(-6,-3,0,3,6)]
-m.prop('chestp',14,-20.6);m.spots['chestp']=[14,-19.2];m.prop('crate',17,-21,10);m.prop('barrel',9.8,-20.8);m.prop('tentk',31,11.6,-10,1.3);m.prop('tabletea',27,14.4);m.fixed.append((29,13,5,5))
+m.prop('chestp',14,-20.6);m.spots['chestp']=[14,-19.2];m.prop('crate',17,-21,10);m.prop('barrel',9.8,-20.8);m.prop('tentk',31.4,13.4,-10,1.2);m.prop('tabletea',26.6,15.6);m.fixed.append((29,13,8,7));m.pads.append((29.5,13.4,8.4));m.notree=getattr(m,'notree',[])+[(29,14,8,8)]
 m.groups=[[-18,-30,['cave-wyvern']],[36,-24,['twinfang-serpent','silkweaver']],[-40,-14,['tungsten-golem','silkweaver']],[4,34,['silkweaver','cave-wyvern']]];m.node('g7 36 -24 8;g8 -40 -14 8;g9 4 34 7')
 m=Map('deep_shaft',3,'The Deep Shaft',90,130);m.exit('threadwell n 0;great_loom s 4').node('top 0 -54 7;r1 -16 -36 6;r2 10 -20 6;r3 -12 -4 6;r4 14 12 6;r5 -10 28 6;bottom 4 48 9');m.way('threadwell-top top-r1 r1-r2 r2-r3 r3-r4 r4-r5 r5-bottom bottom-great_loom',2.9);m.wob=0
 m.groups=[[-12,-4,['silkweaver']],[14,12,['silkweaver','cave-wyvern']],[-10,28,['twinfang-serpent']]]
-for n in('r1','r2','r3','r4','r5'):x,z,_=m.nodes[n];m.prop('post',x-2.6,z-1.6);m.prop('post',x+2.6,z-1.6)
+# two holes where the ropes go down, and the places where they come out below
+m.pads+=[(6.4,-51.5,6.6),(-20.6,-3.6,6.4),(9.8,49.,5.6)];m.prop('shafthole',6.6,-52.4);m.prop('shafthole',-21.,-4.6);m.prop('shaftland',-13.4,-6.6);m.prop('shaftland',10.4,47.6)
+m.spots.update(hole1=[6.6,-50.2],hole2=[-21.,-2.4],land1=[-13.4,-4.8],land2=[10.4,49.4]);m.fixed=[(6.6,-52.4,4.4,3.6),(-21,-4.6,4.4,3.6),(-13.4,-6.4,3,2.4),(10.4,47.8,3,2.4)];m.notree=[(6.6,-50,5,6),(-21,-2,5,6),(-13.4,-4,3.4,5),(10.4,50,3.4,5)];m.clear=[(6.6,-50,2.4),(-21,-2.4,2.4),(-13.4,-4.6,2.2),(10.4,49.4,2.2)]
+for x,z in((6.6,-52.4),(-21,-4.6)):
+    for s in(-1,1):m.lit(x+s*3.4,z+1.2,2.2,'60c8ff')
 m=Map('great_loom',3,'The Great Loom',124,96);m.exit('crown_cell w 6;deep_shaft n 0;warden_halls e -8').node('start -50 6 7;boss 0 2 15;pic1 -30 -26 8;pic2 30 -28 8;pic3 -24 32 8;out 48 -8 7;turn 19 -27 6;g1 -29 4.3 8.3;g2 19.5 -11 7;g3 -8.3 36.8 8.1;g4 30.2 2.5 8.3;g5 -41.7 -8 7.5');m.way('crown_cell-start start-boss boss-out out-warden_halls deep_shaft-turn turn-g2 g2-boss',3.2)
 LX=-3.5;m.rects.append((LX-1.,-8.9,28,9));m.walls.append((LX-17,LX+13,-23,-13.2));m.prop('greatloom',LX,-13.);m.prop('loombench',LX,-10.6);m.prop('spoolrow',LX+8.8,-12.2);m.lit(LX,-11.4,7,'60c8ff');m.lit(LX+1.,-11,4,'ffe08a');m.clear=[(LX+q,-9.6,4.6) for q in(-13,-8,-3,2,7,11)]+[(LX+q,-13.,3.) for q in(-13,-10,8,11)]
 m=Map('warden_halls',3,"The Warden's Halls",134,100,border='wall');m.exit('great_loom w 0;dimwick n 20').node('start -54 0 7;h1 -34 0 9;h2 -8 0 9;h3 18 0 9;room 44 4 14;boss 50 -21 7;beds -8 -26 9;g9 20 -30 8;gate 50 -28 10');m.way('great_loom-start start-h1 h1-h2 h2-h3 h3-room room-boss boss-gate h2-beds dimwick-g9 g9-h3',3.)
@@ -159,7 +166,7 @@ def dng(i,name,rooms,links,start,border='wall',rects=()):
     if i<4:m.prop('seal',x,z-r*.25,0,1.);
     return m
 m=dng(1,"The Stag's Hollow",'A 0 40 8;B -38 28 10;C -38 -4 11;D 36 34 9;E 12 4 10;F 40 -24 7.5;Z -4 -33 16','A-B A-D B-C C-E E-F F-Z',(0,52,1))
-for x,z in((-17,-41),(-10,-45.5),(2,-45.5),(9,-41)):m.prop('arch',x,z,0,.8)
+for x,z in((-15,-39),(-9.4,-43.6),(1.4,-43.6),(7,-39)):m.prop('arch',x,z,0,.8)
 m.groups=[[0,38,['briar-boar','briar-boar']],[-38,28,['briar-boar']],[-38,-4,['thorn-slinger','thorn-slinger']],[36,32,['mossback-toad','goldhorn-ram']],[12,4,['thorn-slinger','briar-boar']]]
 m=dng(2,"The King's Den",'A 42 40 8;B -2 34 10;C -32 2 11;D -46 36 8;E 10 -1 11;F 42 -24 7.5;Z -4 -36 16','A-B B-D B-C C-E E-F F-Z',(42,52,1))
 m.groups=[[42,39,['bloodmane-wolf']],[-2,34,['crag-spitter','crag-spitter']],[-32,2,['fog-caller','fog-caller']],[-46,35,['quillback']],[10,-1,['ridge-bear','fog-caller']]]

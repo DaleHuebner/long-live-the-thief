@@ -26,6 +26,7 @@ func subtabs(r:Rect2,L:Array,now:int,to:Callable)->void:   ## the names of the p
 func parts(n:int,now:int,what:String,to:Callable)->void:u.sub_n=what;u.sub_cb=func(d):to.call(posmod(now+d,n))   ## tabs inside a page
 ## B or Escape: one step back
 func back()->void:
+	if u.screen=="bag" and not swap.is_empty():swap={};u.focus=-1;return
 	if u.screen=="new" and letters:letters=false;return
 	if u.screen=="map" and map_tab==1 and land and land.a>0:land.pick(0);return
 	naming=false
@@ -36,7 +37,7 @@ func tabs(n:int,now:int,to:Callable)->void:u.tab_cb=func(d):to.call(posmod(now+d
 # ---- your figure. Drag it, or use the right stick, to turn it
 func doll_draw(r:Rect2,look:Dictionary)->void:
 	if dollv==null:
-		dollv=SubViewport.new();dollv.own_world_3d=true;dollv.transparent_bg=true;dollv.size=Vector2i(130,150);u.add_child(dollv);var c:=Camera3D.new();c.projection=Camera3D.PROJECTION_ORTHOGONAL;c.size=150*Stage.PX*.60;c.rotation.x=-.20;c.position=Vector3(0,.98+2.,10.);c.near=.1;dollv.add_child(c);var s:=DirectionalLight3D.new();s.look_at_from_position(Vector3(-.4,.8,.7),Vector3.ZERO);dollv.add_child(s)
+		dollv=SubViewport.new();dollv.own_world_3d=true;dollv.transparent_bg=true;dollv.size=Vector2i(180,150);u.add_child(dollv);var c:=Camera3D.new();c.projection=Camera3D.PROJECTION_ORTHOGONAL;c.size=150*Stage.PX*.60;c.rotation.x=-.20;c.position=Vector3(0,.98+2.,10.);c.near=.1;dollv.add_child(c);var s:=DirectionalLight3D.new();s.look_at_from_position(Vector3(-.4,.8,.7),Vector3.ZERO);dollv.add_child(s)
 	if doll==null or dollk!=str(look)+DB.spider_tail():
 		var y:=dyaw
 		if doll:y=doll.yaw;doll.queue_free()
@@ -45,11 +46,11 @@ func doll_draw(r:Rect2,look:Dictionary)->void:
 		for m in doll.mats:if m.next_pass:m.next_pass.set_shader_parameter("thick",.40)
 	var bz:float=G.stage.focus.z;doll.position.z=bz;var cam:=dollv.get_camera_3d();cam.position.z=bz+10.
 	var tall:=doll.top_y*Bank.U;if look.get("gear",{}).get("helm",[]).is_empty() or look.get("hide_helm",false):tall={"mohawk":2.06,"bun":2.06}.get(str(look.get("style","")),1.9)
-	cam.size=maxf(150*Stage.PX*.60,(tall+.32)*1.0);cam.position.y=2.98+(cam.size-150*Stage.PX*.60)*.44   # a tall hat fits too
-	var k:=minf(r.size.x/130.,r.size.y/150.);var n:=Vector2i((Vector2(130,150)*maxf(k*float(u.z),1.)).round())   # as many points as the screen has there
+	cam.size=maxf(150*Stage.PX*.60,(tall+(.32 if not str(look.get("weapon","")) in["scythe","staff"] else .62))*1.0);cam.position.y=2.98+(cam.size-150*Stage.PX*.60)*.44   # a tall hat fits too
+	var k:=minf(r.size.x/130.,r.size.y/150.);var n:=Vector2i((Vector2(180,150)*maxf(k*float(u.z),1.)).round())   # as many points as the screen has there
 	if dollv.size!=n:dollv.size=n
 	dollv.msaa_3d=Viewport.MSAA_DISABLED if G.stage.pixels else Viewport.MSAA_4X
-	dollv.render_target_update_mode=SubViewport.UPDATE_ONCE if fresh<=0 else SubViewport.UPDATE_DISABLED;fresh-=1;var dt:float=minf(u.get_process_delta_time(),.05);_turn(r,dt);doll.tick(dt);u.C.draw_texture_rect(dollv.get_texture(),Rect2(r.position,Vector2(130,150)*k),false)
+	dollv.render_target_update_mode=SubViewport.UPDATE_ONCE if fresh<=0 else SubViewport.UPDATE_DISABLED;fresh-=1;var dt:float=minf(u.get_process_delta_time(),.05);_turn(r,dt);doll.tick(dt);u.C.draw_texture_rect(dollv.get_texture(),Rect2(r.position-Vector2(25.*k,0),Vector2(180,150)*k),false)   # wider than the figure, so that nothing is cut at the sides
 var fresh:=0   ## a new figure needs a moment until all its parts are in place, until then the last picture stays
 var dyaw:=.45;var drag:=false;var drag_x:=0.
 func _turn(r:Rect2,dt:float)->void:
@@ -131,6 +132,18 @@ func s_class()->void:
 		u.txt(Vector2(q.get_center().x,q.position.y+8),DB.CNAME[c],22,GOLD if on else INK,1);u.fit("res://art/ui/bags/bag-%s-%s.png"%[c,"open" if on else "closed"],Rect2(q.position+Vector2(20,34),Vector2(136,120)));u.para(q.position+Vector2(10,160),{"melee":"You fight up close with a sword. You roll out of danger and can block with a shield.","ranged":"You fight from far away with a bow. You slip off in a puff of smoke.","magic":"You throw light from a wand that finds its way. You blink from spot to spot."}[c],158,14,DIM);i+=1
 	u.txt(Vector2(r.get_center().x,r.end.y-40),"You can become another class later, at the mirror in your house.",15,DIM,1)
 # ---- items
+func set_tip(it:Dictionary)->Array:   ## what the set of this piece does, and how much of it you wear
+	var n:=0;var t:=int(it.t);for k in["helm","chest","legs","gloves","boots"]:
+		var i=G.S.wear.get(k);if k=="gloves" and i==null and G.weapon().w=="gloves":i=G.weapon()
+		if i!=null and int(i.t)==t and i.c==it.c:n+=1
+	if t<1:return []
+	return [["%s set, you wear %d of 5"%[DB.SETN[it.c][t],n],GOLD,13],["3 pieces: "+DB.SET3[t],GRN if n>=3 else DIM,13],["5 pieces: "+DB.SET5[it.c][t],GRN if n>=5 and it.c==G.S.cls else DIM,13]]
+func set_text(x:float,y:float,w:=306.)->void:   ## under your figure: the set you wear
+	var q:=G.set_now()
+	if q.n<2:u.para(Vector2(x,y),"Armor of one class and one tier makes a set. Three pieces help you against the bosses of their land. Five have a power of their own.",w,14,DIM);return
+	u.txt(Vector2(x,y),"%s, %d of 5"%[DB.SETN[q.c][q.t],q.n],15,GOLD);y+=17
+	y+=u.para(Vector2(x,y),"3: "+DB.SET3[q.t],w,13,GRN if q.n>=3 else DIM)+1.
+	u.para(Vector2(x,y),"5: "+DB.SET5[q.c][q.t]+("" if q.c==G.S.cls else " Only for %s."%DB.CNAME[q.c]),w,13,GRN if q.n>=5 and q.c==G.S.cls else DIM)
 func item_tip(it:Dictionary,cmp:=true)->Array:
 	var L:=[[DB.iname(it),GOLD,17]]
 	if it.k=="weapon":
@@ -141,12 +154,28 @@ func item_tip(it:Dictionary,cmp:=true)->Array:
 		var d:=DB.piece_def(it);L.append(["%s armor, level %s"%[DB.CNAME[it.c],["0","1-10","11-20","21-30","31-40","41-49","50"][it.t]],DIM]);var by:={};for c in DB.CLASS:by[c]=int(round(d[DB.tri(it.c,c)]))
 		L.append(["Defense: %d Melee, %d Ranged, %d Magic"%[by.melee,by.ranged,by.magic],INK])
 	elif it.k=="shield":L.append(["+%d%% defense, %d%% with a full set"%[2*int(it.t),3*int(it.t)],INK]);L.append(["Lets you block.",DIM])
-	else:L.append(["+5 to every defense",INK])
+	else:
+		L.append(["+5 to every defense",INK])
+		if it.k=="ring":L.append(["+%s%% damage"%str(DB.RINGV[int(it.t)]).trim_suffix(".0"),INK])
+		if it.k=="neck":L.append(["+%d%% health"%int(DB.NECKV[int(it.t)]),INK])
+	if it.get("uq","")!="":L.append(["%s: %s"%[DB.RARE[it.uq][0],DB.RARE[it.uq][2]],Color("ffd76a")])
 	if int(it.get("tm",0))>0:L.append(["Tempered %d of 5 times: +%d%% %s"%[it.tm,int(it.tm)*(5 if it.has("boss") else 2 if it.k=="weapon" else 1),"damage" if it.k=="weapon" else "defense"],Color("ffc890")])
 	if it.has("en"):var E:Array=DB.ENCH[it.en[0]];L.append(["%s: %s, %s"%[E[0],E[2].to_lower(),DB.en_txt(it.en[0],int(it.en[1]))],Color("9fe0ff")])
 	if it.get("so","")!="":for p in DB.PART:if DB.PART[p][0]==it.so:L.append(["%s: %s"%[DB.PART[p][1],DB.PART[p][2]],Color("9af0b0")])
+	if DB.SHARE.has(it.k):L.append_array(set_tip(it))
 	return L
-func equip(it:Dictionary)->void:
+var swap:={}   ## the ring that waits for a hand
+func _swap_box()->void:   ## you wear two rings already: which one comes off
+	if swap.is_empty():return
+	if not swap in G.S.inv:swap={};return
+	var s:=z();u.hot=[];u.tip([]);u.tab_cb=Callable();u.sub_cb=Callable();u.C.draw_rect(Rect2(Vector2.ZERO,s),Color(.02,.01,.03,.62));var r:=Rect2(s.x*.5-230,s.y*.5-140,460,280);title(r,"Swap out which ring?");var weak:=0 if Stands.worth(G.S.wear.ring1,G.S.cls)<=Stands.worth(G.S.wear.ring2,G.S.cls) else 1
+	u.fit(DB.icon(swap),Rect2(r.position+Vector2(24,46),Vector2(40,40)),Color.WHITE,1.4);u.txt(r.position+Vector2(74,48),"You put on: "+DB.iname(swap),16,GOLD);var t:=", ".join(item_tip(swap).slice(2).map(func(l):return l[0]));u.para(r.position+Vector2(74,67),t,360,13,DIM)
+	for i in 2:
+		var it:Dictionary=G.S.wear["ring%d"%(i+1)];var q:=Rect2(r.position.x+20+i*214,r.position.y+106,206,120);u.btn(q,"",func():var it_:=swap;swap={};u.focus=-1;equip(it_,"ring%d"%(i+1)),{"start":i==weak,"sel":false})
+		u.fit(DB.icon(it),Rect2(q.position+Vector2(8,8),Vector2(36,36)),Color.WHITE,1.4);u.para(q.position+Vector2(50,10),DB.iname(it),150,15,INK);var y:=q.position.y+48.
+		for l in item_tip(it).slice(1):y+=u.para(Vector2(q.position.x+10,y),l[0],188,13,l[1])+1.
+	u.btn(Rect2(r.end.x-112,r.end.y-38,92,24),"Neither",func():swap={};u.focus=-1)
+func equip(it:Dictionary,slot:="")->void:
 	var S:=G.S
 	if it.k=="weapon":
 		if it.c!=S.cls:say("Only %s can use this."%DB.CNAME[it.c]);return
@@ -155,7 +184,9 @@ func equip(it:Dictionary)->void:
 		S.cur=i
 	else:
 		var k:String=it.k
-		if k=="ring":k="ring1" if S.wear.get("ring1")==null else "ring2" if S.wear.get("ring2")==null else "ring1"
+		if k=="ring":
+			if S.wear.get("ring1")!=null and S.wear.get("ring2")!=null and slot=="":swap=it;u.focus=-1;return   # both hands have one: you say which
+			k=slot if slot!="" else "ring1" if S.wear.get("ring1")==null else "ring2"
 		var old=S.wear.get(k);S.wear[k]=it;S.inv.erase(it);if old:S.inv.append(old)
 	G.audio.play("equip");G.player.refresh();G.save()
 func say(s:String)->void:msg=s;msg_t=u.t
@@ -172,9 +203,11 @@ func cell(q:Rect2,it,cb:Callable,empty:="",sel_:=false,start:=false)->bool:
 	if it:
 		u.fit(DB.icon(it),q.grow(-5));if int(it.get("tm",0))>0:u.txt(Vector2(q.end.x-4,q.end.y-15),"+%d"%it.tm,13,Color("ffc890"),2)
 		if it.has("en"):u.C.draw_rect(Rect2(q.position+Vector2(4,4),Vector2(4,4)),Color("9fe0ff"))
-		if u.screen=="bag" and it in G.S.inv or u.screen=="stand" and not worn(it):_mark_cell(q,rank(it))
+		if u.screen=="bag" and it in G.S.inv:_mark_cell(q,rank(it))
+		if it.get("uq","")!="":star_(Vector2(q.end.x-9,q.position.y+9) if u.screen!="bag" or not it in G.S.inv else Vector2(q.position.x+9,q.end.y-9))
+		if not u.screen in["bag","closet"] and is_worn(it):_worn(q)
 		if on:
-			if u.screen in["bag","craft","stand","closet"]:look=it   # the box at the side says it all
+			if u.screen in["bag","craft","closet"]:look=it   # the box at the side says it all
 			elif not G.input.pad or not u.screen in["forge","ench"]:u.tip(item_tip(it))
 	elif empty!="":   # a faint picture of what goes here
 		if G.S.cls!=ghost_c:ghost_c=G.S.cls;ghosts={}
@@ -183,6 +216,28 @@ func cell(q:Rect2,it,cb:Callable,empty:="",sel_:=false,start:=false)->bool:
 		u.fit(ghosts[k],q.grow(-7),Color(.40,.36,.40,.42))
 		if on:u.tip([[empty,DIM]])
 	return on
+func star_(p:Vector2)->void:u.hud.star(p,5.)   ## a part of a miniboss is in it
+func is_worn(it:Dictionary)->bool:   ## on you right now, or the same thing as what you have on
+	for o in G.S.wear.values()+G.S.weapons:
+		if o==null:continue
+		if is_same(o,it) or not it.has("id") and o.k==it.k and int(o.t)==int(it.t) and o.get("c","")==it.get("c","") and o.get("w","")==it.get("w",""):return true
+	return false
+func _worn(q:Rect2)->void:var w:float=u.width("Worn",11)+6.;var b:=Rect2(q.position.x+1,q.end.y-13,w,12);u.C.draw_rect(b,Color(.10,.22,.12,.94));u.txt(b.position+Vector2(3,0),"Worn",11,GRN)
+## you, next to the bench: what you have on now, and how the piece you picked would look on you
+func figure(R:Rect2,c:String,it:={})->void:
+	var g:=Stands.gear(c);var l:Dictionary=(look_now() if c==G.S.cls else Stands.look(c)).duplicate(true);l.hide_helm=false;l.erase("stand")
+	if not it.is_empty() and (it.get("c","")==c or it.get("c","")==""):
+		if DB.SHARE.has(it.k) or it.k=="shield":l.gear[it.k]=[it.c,maxi(1,int(it.t))]
+		elif it.k=="cape":l.cape=int(it.t)
+		elif it.k=="weapon" and not it.has("boss"):
+			l.weapon=it.w;l.wtier=maxi(1,int(it.t));if DB.wp(it.w).th:l.gear.erase("shield");l.wtier=maxi(6,l.wtier)
+			if it.w=="gloves":l.gear["gloves"]=["magic",maxi(1,int(it.t))]
+	var side:=26.;doll_draw(Rect2(R.position.x+side,R.position.y,R.size.x-side*2.,R.size.y),l);var A:=["helm","chest","legs","gloves","boots"];var B:=["weapon","shield","cape","neck","ring1","ring2"];var st:=minf(29.,R.size.y/6.)
+	for k in 2:
+		var L:Array=[A,B][k]
+		for i in L.size():
+			var o=g.weapons[int(g.cur)] if L[i]=="weapon" else g.wear.get(L[i]);var q:=Rect2(R.position.x if k==0 else R.end.x-side,R.position.y+i*st,side,minf(26.,st-2.));u.C.draw_rect(q,Color(.05,.03,.06,.7));u.C.draw_rect(q,Color("6a4a30") if o==null else Color("a88050"),false,1.)
+			if o!=null:u.fit(DB.icon(o),q.grow(-2),Color.WHITE,1.);if q.has_point(u.mouse) and not G.input.pad:u.tip(item_tip(o))
 func s_bag()->void:
 	var S:=G.S;var r:=paged();var c:String=S.cls;look={};title(r,"%s, level %d %s"%[S.name,G.lv(),DB.CNAME[c]]);subtabs(r,["Gear","Materials"],bag_tab,func(i):bag_tab=i)
 	var x:=r.position.x+22;var y:=r.position.y+52
@@ -191,14 +246,15 @@ func s_bag()->void:
 	for i in 8:cell(Rect2(x+(0. if i<4 else 262.),y+(i%4)*52,46,46),S.wear.get(L[i]),unequip.bind(L[i]),DB.SLOTN[L[i]])
 	y+=220;for i in 2:cell(Rect2(x+i*50,y,46,46),S.wear.get("ring%d"%(i+1)),unequip.bind("ring%d"%(i+1)),"Ring")
 	for i in 2:cell(Rect2(x+212+i*50,y,46,46),S.weapons[i],func():S.cur=i;G.player.refresh(),"Weapon %d"%(i+1),S.cur==i and S.weapons[i]!=null)
-	var d:=G.defense();var fs:=G.full_set();u.txt(Vector2(x+154,y+7),"Defense",15,DIM,1);u.txt(Vector2(x+154,y+24),"%d / %d / %d"%[d.melee,d.ranged,d.magic],16,INK,1);y+=58
-	if fs!="":u.txt(Vector2(x,y),"Full set: "+DB.SETBUFF[fs][0],16,GOLD);u.para(Vector2(x,y+18),DB.SETBUFF[fs][1],306,14,DIM)
-	else:u.para(Vector2(x,y),"Five pieces of one class make a full set, which has its own power.",306,14,DIM)
+	var d:=G.defense();u.txt(Vector2(x+154,y+7),"Defense",15,DIM,1);u.txt(Vector2(x+154,y+24),"%d / %d / %d"%[d.melee,d.ranged,d.magic],16,INK,1);y+=58
+	set_text(x,y-4)
 	x=r.position.x+350;y=r.position.y+52;bag_tab=mini(bag_tab,1);parts(2,bag_tab,"Gear, materials",func(i):bag_tab=i)
 	var Q:=Rect2(r.position.x+648,y-2,r.end.x-20-r.position.x-648,r.end.y-46-y);u.inset(Q);Q=Q.grow(-11)
 	if bag_tab==0:
 		for i in 20:
 			var it=S.inv[i] if i<S.inv.size() else null;cell(Rect2(x+(i%5)*57,y+int(i/5)*57,50,50),it,func():if it:equip(it),"",false,i==0)
+		u.btn(Rect2(x,r.end.y-39,104,25),"Best gear",func():
+			var n:=Stands.best(c);say("This is the best you have." if n<1 else "One piece changed." if n==1 else "%d pieces changed."%n),{"main":"Best gear"})
 		u.para(Vector2(x,y+236),("Choose" if G.input.pad else "Click")+" a piece to put it on, or to take it off. A green arrow marks what is better than yours.",278,14,DIM)
 	else:
 		var mat:String=more.materials(x,y)
@@ -208,8 +264,8 @@ func s_bag()->void:
 		if look.is_empty():_totals(Q)
 		else:_detail(Q,look)
 	x=r.position.x+350
-	if u.t-msg_t<2.5:u.txt(Vector2(x,r.end.y-34),msg,15,RED)
-	close_btn(r)
+	if u.t-msg_t<2.5:u.txt(Vector2(x+(112 if bag_tab==0 else 0),r.end.y-34),msg,15,RED if msg.contains("full") or msg.begins_with("Only") else GOLD)
+	close_btn(r);_swap_box()
 # ---- quests: what you have taken, and what is behind you
 var log_top:=-1
 # ---- quests: what to do, where it is, and which one the gold arrow follows
@@ -219,11 +275,19 @@ func _quest_row(q:Dictionary,r:Rect2,act:String,cb:Callable,sel_:bool)->bool:
 	u.hud.diamond(r.position+Vector2(15,r.size.y*.5),q.id==act);u.txt(r.position+Vector2(28,4),u.hud.clip(q.t,r.size.x-38,16),16,GOLD if q.id==act else INK)
 	if not i.is_empty():u.txt(r.position+Vector2(28,21),u.hud.clip("%s. %s"%[place(i.map),G.quest.far_text(i.map)] if i.map!="" else i.kind,r.size.x-38,13),13,DIM)
 	return on
+func _group(p:Vector2,side:int,w:float)->float:   ## the line above the main story, and above everything else
+	var t:String=["Main story","Side stories"][side];var c:=GOLD if side==0 else Color("a8c8e8")
+	if side==0:u.hud.star(p+Vector2(7,9),6.5)
+	else:u.hud.ring(p+Vector2(7,9),4.5)
+	u.txt(p+Vector2(19,1),t,15,c);var x:float=p.x+27.+u.width(t,15);u.C.draw_rect(Rect2(x,p.y+9,p.x+w-x,1),Color("6a4a30"));return p.y+22.
 func s_follow()->void:   ## the short list, over the game: pick the quest you want to follow
 	var s:=z();var T:Array=G.quest.taken();var act:String=G.quest.active();var i:Dictionary=G.quest.info(act) if T.size()>0 else {};var th=0. if i.is_empty() else u.pheight(i.text,300,14)+8.
-	var h=92.+maxf(1.,T.size())*42.+th;var r:=Rect2(s.x*.5-180,maxf(20.,s.y*.5-h*.5),360,h);title(r,"Follow a quest");var y:=r.position.y+46
-	for q in T.slice(0,8):_quest_row(q,Rect2(r.position.x+20,y,320,38),act,func():
-		if G.quest.follow(q.id) and not G.changing or G.changing:u.shut(),q.id==act);y+=42
+	var h=92.+maxf(1.,T.size())*42.+th+22.*(int(T.any(func(q):return q.id==""))+int(T.any(func(q):return q.id!="")));var r:=Rect2(s.x*.5-180,maxf(20.,s.y*.5-h*.5),360,h);title(r,"Follow a quest");var y:=r.position.y+46
+	var was:=-1
+	for q in T.slice(0,8):
+		if int(q.id!="")!=was:was=int(q.id!="");y=_group(Vector2(r.position.x+22,y),was,316.)
+		_quest_row(q,Rect2(r.position.x+20,y,320,38),act,func():
+			if G.quest.follow(q.id) and not G.changing or G.changing:u.shut(),q.id==act);y+=42
 	if T.is_empty():u.para(Vector2(r.position.x+24,y),"You have no quest right now. Notice boards in the towns have work.",310,15,DIM);y+=40
 	if not i.is_empty():u.para(Vector2(r.position.x+28,y+2),i.text,300,14);y+=th
 	u.btn(Rect2(r.position.x+20,r.end.y-36,156,24),"All about your quests",func():qsel=act;u.open("quests"),{"size":14});u.btn(Rect2(r.end.x-100,r.end.y-36,80,24),"Close",u.shut)
@@ -233,14 +297,19 @@ func s_quests()->void:
 	parts(3,qtab,"Now, done, achievements",func(k):qtab=k)
 	if qtab==2:G.feats.page(r);close_btn(r);return
 	if qtab==1:
-		var qs:Array=G.quest.log().filter(func(q):return q[1]==2);qs.reverse();var n:=int((r.end.y-54-y)/20.)*2
-		if qs.is_empty():u.para(Vector2(x,y),"Your story has only begun.",270,15,DIM)
-		log_top=clampi(log_top,0,maxi(0,qs.size()-n))
-		for k in mini(n,qs.size()-log_top):u.txt(Vector2(x+4+(r.size.x*.5-16 if k>=n/2 else 0.),y+(k%(n/2))*20),qs[log_top+k][0],16,GRN)
-		if qs.size()>n:u.btn(Rect2(x,r.end.y-38,80,22),"Newer",func():log_top-=n,{"off":log_top<=0});u.btn(Rect2(x+86,r.end.y-38,80,22),"Older",func():log_top+=n,{"off":log_top>=qs.size()-n})
+		var qs:Array=G.quest.log().filter(func(q):return q[1]==2);qs.reverse();var A:=[[],[]]
+		for q in qs:A[int(q.size()>2 and q[2])].append(q[0])
+		var n:=int((r.end.y-54-y-24.)/20.);var cw:=r.size.x*.5-28.;var most:=maxi(A[0].size(),A[1].size());log_top=clampi(log_top,0,maxi(0,most-n))
+		for k in 2:
+			var xx:=x+k*(cw+16.);var y0:=_group(Vector2(xx,y),k,cw)
+			if A[k].is_empty():u.para(Vector2(xx+4,y0),"Your story has only begun." if k==0 else "Nothing yet. Notice boards in the towns have work.",cw-8,15,DIM)
+			for i in mini(n,A[k].size()-log_top):u.txt(Vector2(xx+4,y0+i*20),u.hud.clip(A[k][log_top+i],cw-8,16),16,GRN)
+		if most>n:u.btn(Rect2(x,r.end.y-38,80,22),"Newer",func():log_top-=n,{"off":log_top<=0});u.btn(Rect2(x+86,r.end.y-38,80,22),"Older",func():log_top+=n,{"off":log_top>=most-n})
 		close_btn(r);return
 	if not T.any(func(q):return q.id==qsel):qsel=act
-	for q in T.slice(0,7):
+	var was:=-1
+	for q in T.slice(0,6):
+		if int(q.id!="")!=was:was=int(q.id!="");y=_group(Vector2(x+2,y),was,326.)
 		if _quest_row(q,Rect2(x,y,330,38),act,func():qsel=q.id,q.id==qsel) and G.input.pad:qsel=q.id
 		y+=42
 	if T.is_empty():u.para(Vector2(x,y),"You have no quest right now.",280,15,DIM);y+=24
@@ -275,11 +344,11 @@ func s_quests()->void:
 		if d<best:best=d;town=m
 	var b:=Q.end.y-24.;var can:bool=G.travel_no()=="";var id:String=qsel
 	u.btn(Rect2(Q.position.x,b,118,25),"Follow this" if id!=act else "You follow it",func():
-		if G.quest.follow(id) and G.changing:u.shut(),{"off":id==act,"size":15})
+		if G.quest.follow(id) and G.changing:u.shut(),{"off":id==act,"size":15,"main":"Follow this"})
 	u.btn(Rect2(Q.position.x+124,b,90,25),"On the map",func():map_tab=0 if i.map==G.map_id else 1;land_to=i.map;u.open("map"),{"size":15})
 	if town!="" and town!=G.map_id and best<hops(G.map_id,i.map):u.btn(Rect2(Q.position.x+220,b,w-220,25),"Go to "+DB.TOWNS[DB.TOWN_MAP.find(town)],func():
 		if id!=act:G.quest.follow(id)
-		if not G.changing:u.shut();G.go(town,"plaza",Vector3.INF,true),{"off":not can,"size":14})
+		if not G.changing:u.shut();G.travel(town,"plaza",Vector3.INF,true),{"off":not can,"size":14})
 	close_btn(r)
 var land_to:=""   ## the place the big map should show first
 func hops(a:String,b:String)->int:
@@ -306,6 +375,9 @@ func cost_row(p:Vector2,c:Dictionary,wide:=296.)->void:   ## "Copper 0 of 5", as
 		fs-=1;var w:=0.;for t in T:w+=30.+u.width(t,fs)+10.
 		if w-10.<=wide:break
 	var i:=0
+	if c.size()>3:   # two rows of two
+		for k in c:u.fit(DB.micon(k),Rect2(p.x+(i%2)*wide*.5,p.y-24.+int(i/2)*24,26,22));u.txt(Vector2(p.x+(i%2)*wide*.5+29,p.y-19.+int(i/2)*24),T[i],14,GRN if int(G.S.sparks if k=="sparks" else G.S.mats[k])>=int(c[k]) else RED);i+=1
+		return
 	for k in c:u.fit(DB.micon(k),Rect2(x,p.y,26,22));u.txt(Vector2(x+29,p.y+(22.-fs)*.5+1.),T[i],fs,GRN if int(G.S.sparks if k=="sparks" else G.S.mats[k])>=int(c[k]) else RED);x+=30.+u.width(T[i],fs)+10.;i+=1
 func makeable()->Array:
 	var L:=[];
@@ -321,7 +393,7 @@ func all_gear()->Array:
 # ---- the benches: work table, forge, enchanting table and trading all look the same. What you have is on the left, the one you picked is on the right, with its price and one button at the bottom
 var ctab:=0;var etab:=0;var part_:="";var en_:="";var el_:=""
 func bench(t:String,T:Array,now:int,to:Callable)->Array:   ## the frame. returns the left and the right box
-	var r:=frame();title(r,t);var y:=r.position.y+48
+	var r:=frame();u.panel(r);u.txt(Vector2(maxf(r.get_center().x,r.position.x+50.+T.size()*100+u.width(t,24)*.5),r.position.y+16),t,24,GOLD,1);var y:=r.position.y+48
 	if T.size()>1:
 		for i in T.size():u.btn(Rect2(r.position.x+20+i*100,r.position.y+16,96,22),T[i],func():to.call(i);sel={};msg="",{"sel":now==i})
 		tabs(T.size(),now,func(i):to.call(i);sel={};msg="")
@@ -333,11 +405,11 @@ func head(Q:Rect2,pic:String,name_:String,sub:="")->float:   ## picture and name
 	if sub!="":u.para(Vector2(Q.position.x+54,y+n+1),sub,Q.size.x-54,13,DIM)
 	return Q.position.y+58
 func deal(Q:Rect2,c:Dictionary,label:String,cb:Callable,off:=false)->void:   ## price and button at the bottom of the right box
-	var h:float=more.short_h(Q,c);u.C.draw_rect(Rect2(Q.position.x,Q.end.y-62-h,Q.size.x,1),Color("6a4a30"))
+	var h:float=more.short_h(Q,c);u.C.draw_rect(Rect2(Q.position.x,Q.end.y-62-h-(24 if c.size()>3 else 0),Q.size.x,1),Color("6a4a30"))
 	if not c.is_empty():cost_row(Vector2(Q.position.x,Q.end.y-56-h),c,Q.size.x)
 	var y_:=Q.end.y-32.-h;for k in more.missing(c):y_+=u.para(Vector2(Q.position.x,y_),more.short_line(k),Q.size.x,13,Color("ffc0a8"))+1.
 	u.btn(Rect2(Q.position.x,Q.end.y-27,Q.size.x,27),label,func():pay(c);cb.call(),{"off":off or not have(c),"size":17,"main":label})
-func deal_h(Q:Rect2,c:Dictionary)->float:return 62.+more.short_h(Q,c)   ## how high the price is, with the lines about what is missing
+func deal_h(Q:Rect2,c:Dictionary)->float:return 62.+more.short_h(Q,c)+(24. if c.size()>3 else 0.)   ## how high the price is, with the lines about what is missing
 func lines(Q:Rect2,y:float,L:Array,low:float)->float:   ## text that never runs into what is below: the letters get a little smaller when there is a lot to say
 	for k in[0,1,2]:
 		var h:=0.;for l in L:h+=u.pheight(l[0],Q.size.x,(l[2] if l.size()>2 else 15)-k)+2.
@@ -347,11 +419,16 @@ func lines(Q:Rect2,y:float,L:Array,low:float)->float:   ## text that never runs 
 	return y
 func gear_grid(L:Rect2,G_:Array,none:String)->void:
 	if G_.is_empty():u.para(L.position+Vector2(4,4),none,L.size.x-10,16,DIM);return
-	for i in mini(G_.size(),40):if cell(Rect2(L.position+Vector2((i%8)*61,int(i/8)*61),Vector2(54,54)),G_[i],func():sel=G_[i];part_="";en_="","",sel==G_[i],i==0) and G.input.pad:sel=G_[i]
+	var fig:=L.size.x>=460.;var nc:=6 if fig else int(L.size.x/50.)
+	if fig:figure(Rect2(L.end.x-172,L.position.y+34,172,minf(176.,L.size.y-34.)),G.S.cls);u.txt(Vector2(L.end.x-86,L.position.y+8),"You",15,GOLD,1)
+	for i in mini(G_.size(),nc*6):if cell(Rect2(L.position+Vector2((i%nc)*50,int(i/nc)*(L.size.y/6. if G_.size()>nc*5 else 54.)),Vector2(45,45)),G_[i],func():sel=G_[i];part_="";en_="","",not sel.is_empty() and is_same(sel,G_[i]),i==0) and G.input.pad:sel=G_[i]
 # what you wear against what you look at
 func worn_like(it:Dictionary):
 	if it.k=="weapon":return G.S.weapons[G.S.cur] if G.S.weapons[G.S.cur]!=null and it.c==G.S.cls else null
-	if it.k=="ring":return G.S.wear.get("ring1")
+	if it.k=="ring":   # an empty hand first, else the weaker of the two
+		var a=G.S.wear.get("ring1");var b=G.S.wear.get("ring2")
+		if a==null or b==null:return null
+		return a if Stands.worth(a,G.S.cls)<=Stands.worth(b,G.S.cls) else b
 	return G.S.wear.get(it.k)
 func cmp_rows(it:Dictionary)->Array:   ## name, yours, this one, how it is written, better 1 worse -1
 	var o=worn_like(it);var L:=[]
@@ -364,17 +441,20 @@ func cmp_rows(it:Dictionary)->Array:   ## name, yours, this one, how it is writt
 	elif DB.SHARE.has(it.k):
 		var A:Array=DB.piece_def(o) if o else [0.,0.,0.];var B:Array=DB.piece_def(it)
 		for c in DB.CLASS:var x:=roundf(A[DB.tri(o.c,c)]) if o else 0.;var y:=roundf(B[DB.tri(it.c,c)]);L.append(["Against "+DB.CNAME[c],x,y,"%d",signf(y-x)])
+		var t:=clampi(maxi(1,G.tier()),1,6);var let:=func(q)->float:return 100.*DB.SHARE[it.k]*clampi(t-(int(q.t) if q else 0),0,2)*DB.BEHIND[t]
+		var p:float=let.call(o);var r:float=let.call(it);if p>.4 or r>.4:L.append(["Too old for this land, you take",p,r,"%d%% more",signf(p-r),true])
 	elif it.k=="shield":var x:=2.*int(o.t) if o else 0.;L.append(["Defense",x,2.*int(it.t),"%d%%",signf(2.*int(it.t)-x)])
-	else:L.append(["Every defense",5. if o else 0.,5.,"%d",0. if o else 1.])
+	else:
+		L.append(["Every defense",5. if o else 0.,5.,"%d",0. if o else 1.])
+		for q in[["ring","More damage",DB.RINGV,"%.1f%%"],["neck","More health",DB.NECKV,"%d%%"]]:if it.k==q[0]:var x:float=q[2][int(o.t)] if o else 0.;var y:float=q[2][int(it.t)];L.append([q[1],x,y,q[3],signf(y-x)])
 	return L
 func worn(it:Dictionary)->bool:return not it in G.S.inv and not it in G.S.get("closet",[])
-func s_stand()->void:Stands.page(self)
 func s_closet()->void:Stands.closet(self)
 func can_wear(it:Dictionary)->bool:return it.k!="weapon" or it.c==G.S.cls
 func rank(it:Dictionary)->int:   ## is it better than what you wear: 1, 0 or -1
 	if not can_wear(it):return 0
 	var L:=cmp_rows(it);if it.k=="weapon":return int(L[2][4])
-	var d:=0.;for l in L:d+=l[2]-l[1]
+	var d:=0.;for l in L:if l.size()<6:d+=l[2]-l[1]
 	return int(signf(d))
 func _tri(p:Vector2,d:int,k:=1.)->void:   ## a small arrow: up in green, down in red, or two lines for the same
 	if d==0:for i in 2:u.C.draw_rect(Rect2(p+Vector2(-4,-3+i*4)*k,Vector2(8,2)*k),DIM);return
@@ -387,9 +467,9 @@ func cmp_draw(Q:Rect2,y:float,it:Dictionary)->float:   ## what you wear next to 
 	var s:String=["Weaker","The same","Better"][d+1];_tri(Vector2(x+w-u.width(s,15)-11,y+12),d);u.txt(Vector2(x+w,y+4),s,15,[RED,DIM,GRN][d+1],2);y+=29
 	for l in cmp_rows(it):
 		var a:float=l[1];var b:float=l[2];var m:=maxf(maxf(a,b),.01);var c:Color=[RED,INK,GRN][int(l[4])+1]
-		u.txt(Vector2(x,y),l[0],14);var df:=b-a;var t:String=("+" if df>0. else "-")+l[3]%absf(df) if l[4]!=0. else "";u.txt(Vector2(x+w,y),t,14,c,2);u.txt(Vector2(x+w-48,y),l[3]%b,15,INK,2);y+=17
+		u.txt(Vector2(x,y),l[0],14);var df:=b-a;var t:String=("+" if df>0. else "-")+l[3]%absf(df) if l[4]!=0. and l.size()<6 else "";u.txt(Vector2(x+w,y),t,14,c,2);u.txt(Vector2(x+w-48,y),l[3]%b,15,INK,2);y+=17
 		u.C.draw_rect(Rect2(x,y,w,6),Color(.03,.02,.05));u.C.draw_rect(Rect2(x,y,w*minf(a,b)/m,6),Color("b8a488"))
-		if l[4]!=0.:u.C.draw_rect(Rect2(x+w*minf(a,b)/m,y,w*absf(df)/m,6),c if df>0. else Color(RED,.55))
+		if l[4]!=0.:u.C.draw_rect(Rect2(x+w*minf(a,b)/m,y,w*absf(df)/m,6),(c if df>0. else Color(RED,.55)) if l.size()<6 else Color(c,.7))
 		y+=11
 	return y
 func cmp_h(it:Dictionary)->float:return 37.+cmp_rows(it).size()*28.
@@ -398,7 +478,7 @@ func _detail(Q:Rect2,it:Dictionary)->void:   ## the box next to the bag
 	var mine:bool=worn(it);var y:=head(Q,DB.icon(it),DB.iname(it),"%s. %s, %s"%[DB.kind_name(it),DB.CNAME.get(it.get("c",""),"Any class"),LVN[int(it.t)]]);var T:=item_tip(it).slice(1).filter(func(l):return not str(l[0]).contains(", level"))
 	if mine:T.push_front(["You wear this.",GRN]);lines(Q,y,T,Q.end.y);return
 	if not can_wear(it):T.push_front(["Only %s can use this."%DB.CNAME[it.c],RED]);lines(Q,y,T,Q.end.y);return
-	var fs:=G.full_set();if fs!="" and DB.SHARE.has(it.k) and it.c!=fs:T.append(["You would lose your full set.",RED])
+	var sn:=G.set_now();if sn.n in[3,5] and DB.SHARE.has(it.k) and (it.c!=sn.c or int(it.t)!=sn.t) and G.S.wear.get(it.k)!=null and G.S.wear[it.k].c==sn.c and int(G.S.wear[it.k].t)==sn.t:T.push_front(["You would lose the power of your set.",RED])
 	T=T.filter(func(l):return not str(l[0]).begins_with("Defense:") and not str(l[0]).contains("a second"))
 	y=cmp_draw(Q,y,it)+4.;u.C.draw_rect(Rect2(Q.position.x,y,Q.size.x,1),Color("6a4a30"));lines(Q,y+7.,T,Q.end.y)
 func _totals(Q:Rect2,hint:="%s a piece in your bag to see it next to yours.")->void:   ## nothing pointed at: how strong you are right now
@@ -408,16 +488,19 @@ func _totals(Q:Rect2,hint:="%s a piece in your bag to see it next to yours.")->v
 	u.C.draw_rect(Rect2(Q.position.x,y+2,Q.size.x,1),Color("6a4a30"));u.para(Vector2(Q.position.x,y+10),hint%("Go to" if G.input.pad else "Point at"),Q.size.x,14,DIM)
 const LVN:=["","levels 1 to 10","levels 11 to 20","levels 21 to 30","levels 31 to 40","levels 41 to 49","level 50"]
 func s_craft()->void:
-	var B:=bench("Work table",["Make","Break down"],ctab,func(i):ctab=i);var L:Rect2=B[0];var Q:Rect2=B[1]
-	if ctab==1:
+	var B:=bench("Work table",["Make","Raise","Break down"],ctab,func(i):ctab=i);var L:Rect2=B[0];var Q:Rect2=B[1]
+	if ctab==1:raise_(L,Q);return
+	if ctab==2:
 		gear_grid(L,all_gear().filter(func(i):return i in G.S.inv and not i.has("boss")),"Only gear in your bag can be broken down. Take a piece off first.")
 		if sel.is_empty() or not sel in G.S.inv:u.para(Q.position,"Old gear gives back half of its materials. Pick a piece on the left.",Q.size.x,15,DIM);return
 		var it:=sel;var y:=head(Q,DB.icon(it),DB.iname(it));var c0:=DB.cost(it);var g:={};for k in c0:g[k]=int(c0[k]*minf(.9,(.7 if G.has_perk("waste") else .5)+G.player.en("neat")))
 		u.txt(Vector2(Q.position.x,y),"You get back",15,DIM);y+=22;for k in g:u.fit(DB.micon(k),Rect2(Q.position.x,y,30,26));u.txt(Vector2(Q.position.x+38,y+5),"%d %s"%[g[k],DB.mname(k)],17);y+=30
-		if it.get("so","")!="":u.txt(Vector2(Q.position.x,y),"and the part in its socket",15,DIM)
+		if it.get("so","")!="":u.txt(Vector2(Q.position.x,y),"and the part in its socket",15,DIM);y+=20
+		if it.get("uq","")!="":u.para(Vector2(Q.position.x,y),"and the "+DB.RARE[it.uq][0],Q.size.x,15,DIM)
 		deal(Q,{},"Break it down",func():
 			G.S.inv.erase(it);for k in g:G.give(k,g[k],null,true)
 			if it.get("so","")!="":G.S.parts.append(it.so)
+			if it.get("uq","")!="" and not G.S.rare.has(it.uq):G.S.rare.append(it.uq)
 			G.audio.play("break");say("%s is in pieces."%DB.iname(it));sel={};G.save());return
 	look={};var top:=1;for c in DB.CLASS:top=maxi(top,DB.tier(maxi(1,G.lv(c))))
 	for i in 3:u.btn(Rect2(L.position.x+i*68,L.position.y,64,22),DB.CNAME[DB.CLASS[i]],func():cset=DB.CLASS[i];sel={},{"sel":cset==DB.CLASS[i]})
@@ -425,12 +508,13 @@ func s_craft()->void:
 	for t in known:u.btn(Rect2(L.end.x-(known.size()-t+1)*27,L.position.y,24,22),str(t),func():ct=t;sel={},{"sel":ct==t,"off":t>top})
 	u.sub_n="Level";u.sub_cb=func(d):ct=known[posmod(known.find(ct)+d,known.size())];sel={}
 	u.txt(L.position+Vector2(2,31),DB.SETN[cset][ct]+" set, "+LVN[ct],15,DIM);var M:=makeable()
-	var gx:={"Armor":0,"Weapon":0,"Jewelry":0};var gn:=gx.keys()
-	for g in 3:u.txt(L.position+Vector2(2,52+g*92),["Armor","Weapons","Jewelry"][g],15,GOLD);u.C.draw_rect(Rect2(L.position+Vector2(68,61+g*92),Vector2(L.size.x-70,1)),Color("6a4a30"))
+	var gx:={"Armor":0,"Weapon":0,"Jewelry":0};var gn:=gx.keys();var fig:=L.size.x>=460.
+	for g in 3:u.txt(L.position+Vector2(2,52+g*92),["Armor","Weapons","Jewelry"][g],15,GOLD);u.C.draw_rect(Rect2(L.position+Vector2(68,61+g*92),Vector2(L.size.x-70-(180. if fig and g>0 else 0.),1)),Color("6a4a30"))
 	for i in M.size():
 		var it:Dictionary=M[i];var kd:String=DB.kind_name(it);var q:=Rect2(L.position+Vector2(gx[kd]*68,70+gn.find(kd)*92),Vector2(54,54));gx[kd]+=1;u.txt(Vector2(q.get_center().x,q.end.y+2),DB.short_name(it),12,DIM,1)
 		if cell(q,it,func():sel=it,"",not sel.is_empty() and DB.iname(sel)==DB.iname(it),i==0) and G.input.pad:sel=it
 		if not have(DB.cost(it)):u.C.draw_rect(q.grow(-3),Color(.05,.03,.06,.45))
+	if fig:figure(Rect2(L.end.x-174,L.position.y+156,174,176),cset,sel if look.is_empty() else look)
 	if (sel.is_empty() or not sel.has("t")) and look.is_empty():u.para(Q.position,"Pick something to make. You know every recipe for your level.",Q.size.x,15,DIM);return
 	var it:=sel if look.is_empty() else look;var y:=head(Q,DB.icon(it),DB.iname(it),"%s. %s, %s"%[DB.kind_name(it),DB.CNAME.get(it.c,"Any class"),LVN[it.t]]);var T:=item_tip(it).slice(1).filter(func(l):return not str(l[0]).contains(", level"));var low:=Q.end.y-4.-deal_h(Q,DB.cost(it))
 	if can_wear(it):T=T.filter(func(l):return not str(l[0]).begins_with("Defense:") and not str(l[0]).contains("a second"));low-=cmp_h(it)+2.
@@ -442,18 +526,60 @@ func s_craft()->void:
 		else:G.S.inv.append(d);say("%s made. It is in your bag."%DB.iname(d))
 		G.stat("made");G.player.refresh();G.quest.event("craft",d);G.save(),ct>top or G.S.inv.size()>=20)
 	if G.S.inv.size()>=20:u.txt(Vector2(L.position.x+2,L.end.y-16),"Your bag is full.",15,RED)
+## a better piece out of the one you have: it keeps what you put into it
+func raise_(L:Rect2,Q:Rect2)->void:
+	gear_grid(L,all_gear().filter(DB.can_raise),"Nothing here can be raised. A piece can go up one tier at a time, until it is made of starmetal.")
+	if sel.is_empty() or not all_gear().any(func(i):return is_same(i,sel)) or not DB.can_raise(sel):u.para(Q.position,"Raising turns a piece into the same piece of the next tier. It costs half of what a new one costs, and it keeps its temper, its enchantment and its parts. Capes can't be raised.",Q.size.x,15,DIM);return
+	var it:=sel;var n:=DB.raised(it);var c:String=it.c if it.get("c","")!="" else G.S.cls;var may:bool=G.dev() or DB.tier(maxi(1,G.lv(c)))>=int(n.t);var y:=head(Q,DB.icon(n),DB.iname(n),"out of your "+DB.iname(it));var T:=[]
+	if it.k=="weapon":T.append(["Damage: %d, now %d"%[int(DB.idmg(n)),int(DB.idmg(it))],GRN,16])
+	elif DB.SHARE.has(it.k):
+		var A:=DB.piece_def(it);var B:=DB.piece_def(n);for k in DB.CLASS:T.append(["Defense against %s: %d, now %d"%[DB.CNAME[k],roundi(B[DB.tri(it.c,k)]),roundi(A[DB.tri(it.c,k)])],GRN,15])
+	elif it.k=="shield":T.append(["Defense: +%d%%, now +%d%%"%[2*int(n.t),2*int(it.t)],GRN,16])
+	elif it.k=="ring":T.append(["Damage: +%s%%, now +%s%%"%[str(DB.RINGV[int(n.t)]).trim_suffix(".0"),str(DB.RINGV[int(it.t)]).trim_suffix(".0")],GRN,16])
+	else:T.append(["Health: +%d%%, now +%d%%"%[int(DB.NECKV[int(n.t)]),int(DB.NECKV[int(it.t)])],GRN,16])
+	var K:=[];if int(it.get("tm",0))>0:K.append("%d of 5 tempers"%int(it.tm))
+	if it.has("en"):K.append(DB.ENCH[it.en[0]][0])
+	if it.get("so","")!="":for p in DB.PART:if DB.PART[p][0]==it.so:K.append(DB.PART[p][1])
+	if it.get("uq","")!="":K.append(DB.RARE[it.uq][0])
+	if not K.is_empty():T.append(["It keeps: "+", ".join(K)+".",Color("9fe0ff")])
+	if DB.SHARE.has(it.k):T.append_array(set_tip(n))
+	if not may:T.append(["You need level %d for this."%[1,1,11,21,31,41,50][int(n.t)],RED])
+	var c_:=DB.raise_cost(it);lines(Q,y,T,Q.end.y-4.-deal_h(Q,c_))
+	deal(Q,c_,"Raise it",func():
+		it.t=int(it.t)+1;it.fail=0;G.audio.play("craft");G.S.flags["crafted"]=true;say("It is a %s now."%DB.iname(it));G.stat("made");G.player.refresh();G.quest.event("craft",it);G.save(),not may)
+## the forge: a part of a miniboss goes into a piece of gear
+var rsel:=""
+func rare_page(L:Rect2,Q:Rect2)->void:
+	var R:Array=G.S.rare
+	if R.is_empty():u.para(L.position+Vector2(4,4),"You have no part of a miniboss right now. Each of the twelve minibosses has one. If you break a piece down, its part comes back to you.",L.size.x-10,16,DIM);return
+	if not rsel in R:rsel=R[0]
+	u.txt(L.position+Vector2(2,0),"Parts of minibosses",15,GOLD)
+	for i in R.size():
+		var q:=Rect2(L.position+Vector2((i%6)*50,20+int(i/6)*50),Vector2(45,45));u.fit("res://art/ui/frames/slot-%s.png"%G.S.cls,q,Color.WHITE,1.4);if u.btn(q,"",func():rsel=R[i];sel={},{"bare":true,"start":i==0}):u.tip([[DB.RARE[R[i]][0],GOLD,16],[DB.RARE[R[i]][2],INK]])
+		u.fit("res://art/ui/icons/rare-%s.png"%R[i],q.grow(-5));if R[i]==rsel:u.C.draw_rect(q.grow(1),Color("c89040"),false,2.)
+	var D:Array=DB.RARE[rsel];var y0:=L.position.y+26.+ceili(R.size()/6.)*50.;var F_:=all_gear().filter(func(i):return i.k==D[1] and int(i.t)>0);u.txt(Vector2(L.position.x+2,y0),"It fits into your %s"%{"chest":"chest pieces","gloves":"gloves","helm":"helmets","weapon":"weapons","shield":"shields","legs":"leg armor","boots":"boots"}[D[1]],15,GOLD);gear_grid(Rect2(L.position.x,y0+22,L.size.x,L.end.y-y0-22),F_,"You have nothing that it fits into.")
+	var y:=head(Q,"res://art/ui/icons/rare-%s.png"%rsel,D[0],"Dropped by "+DB.foe[rsel].n);var T:=[[D[2],Color("ffd76a"),16],["The piece it goes into also has %s."%("5% more damage" if D[1]=="weapon" else "15% more defense"),INK] if D[1]!="shield" else ["It stays in when you raise the shield.",INK],["There is only one of these. If you break the piece down, you get the part back.",DIM,14]];var ok:bool=not sel.is_empty() and F_.any(func(i):return is_same(i,sel))
+	if not ok:T.append(["Pick a piece on the left.",DIM]);lines(Q,y,T,Q.end.y);return
+	var it:=sel;T.append(["Goes into: "+DB.iname(it),GRN]);if it.get("uq","")!="":T.append(["%s comes out again."%DB.RARE[it.uq][0],Color("ffc890")])
+	var c:={DB.main_mat(it):10};lines(Q,y,T,Q.end.y-4.-deal_h(Q,c));var k:=rsel
+	deal(Q,c,"Work it in",func():
+		if it.get("uq","")!="":R.append(it.uq)
+		it.uq=k;R.erase(k);G.audio.play("temper");say("%s is in your %s."%[D[0],DB.iname(it)]);G.player.refresh();G.save())
 var ftab:=0
 func s_forge()->void:
-	var tp:=G.open_to("temper");if not tp and ftab!=3:ftab=1
+	var tp:=G.open_to("temper");if not tp and not ftab in[3,4]:ftab=1
 	var sl:bool=tp and G.S.get("starless",false);if not sl and ftab==2:ftab=0
 	var dv:bool=Ak.open_();if not dv and ftab==3:ftab=0 if tp else 1
 	var T_:=[];if tp:T_.append(["Temper",0])
-	T_.append(["Tools",1]);if sl:T_.append(["Starless",2])
+	T_.append(["Tools",1]);if not G.S.rare.is_empty() or all_gear().any(func(i):return i.get("uq","")!=""):T_.append(["Rare parts",4])
+	elif ftab==4:ftab=1
+	if sl:T_.append(["Starless",2])
 	if dv:T_.append(["DEV",3])
 	var B:=bench("Forge",T_.map(func(q):return q[0]),maxi(0,T_.find_custom(func(q):return q[1]==ftab)),func(i):ftab=T_[i][1]);var L:Rect2=B[0];var Q:Rect2=B[1]
 	if ftab==1:more.tools(L,Q);return
 	if ftab==2:more.starless(L,Q);return
 	if ftab==3:more.dev(L,Q);return
+	if ftab==4:rare_page(L,Q);return
 	gear_grid(L,all_gear().filter(func(i):return i.k=="weapon" or DB.SHARE.has(i.k)),"You have nothing the fire could make stronger.")
 	if sel.is_empty() or not all_gear().has(sel) or not (sel.k=="weapon" or DB.SHARE.has(sel.k)):u.para(Q.position,"Tempering makes a weapon or a piece of armor stronger, in five steps. Pick one on the left.",Q.size.x,15,DIM);return
 	var it:=sel;var y:=head(Q,DB.icon(it),DB.iname(it));var tm:=int(it.get("tm",0));var ch:=[100,80,60,40,20];var step:=5 if it.has("boss") else 2 if it.k=="weapon" else 1;var what:="damage" if it.k=="weapon" else "defense"
@@ -529,13 +655,17 @@ func auto_wear(n:Dictionary)->bool:
 	return false
 # ---- cart and trade
 func s_cart()->void:
-	var s:=z();var a:=area_here();var r:=Rect2(s.x*.5-210,s.y*.5-140,420,280);title(r,"The cart of "+DB.TOWNS[a]);G.town_gather();var T=G.S.towns.get(str(a));var y:=r.position.y+56
+	var s:=z();var a:=area_here();var r:=Rect2(s.x*.5-210,s.y*.5-152,420,304);title(r,"The cart of "+DB.TOWNS[a]);G.town_gather();var T=G.S.towns.get(str(a));var y:=r.position.y+56
 	if T==null:u.para(Vector2(r.position.x+24,y),"Nobody has loaded this cart yet.",370,16,DIM)
 	else:
-		var n:=int(T.n);u.para(Vector2(r.position.x+24,y),"The people of %s bring in wood and metal on their own, 10 of each every seven and a half minutes, also while you are away. The cart holds 1000 of each."%DB.TOWNS[a],372,15,DIM);y+=66
-		for k in["w","m"]:u.fit(DB.micon(k+str(a)),Rect2(r.position.x+30,y,36,30));u.txt(Vector2(r.position.x+76,y+8),"%d %s"%[n,DB.mname(k+str(a))],18);u.C.draw_rect(Rect2(r.position.x+220,y+12,160,8),Color(.05,.03,.06));u.C.draw_rect(Rect2(r.position.x+221,y+13,158*n/1000.,6),GOLD);y+=38
+		var A:=["m","w","h","c"];var N:=A.map(func(k):return G.cart_of(k+str(a)));var all_:=0;for q in N:all_+=q
+		u.para(Vector2(r.position.x+24,y),"The people of %s bring in 10 metal and 10 wood every seven and a half minutes, and 5 hide and 5 cloth, also while you are away. The cart holds %d of each."%[DB.TOWNS[a],G.CART],372,15,DIM);y+=66
+		for i in 4:
+			var k:String=A[i]+str(a);u.fit(DB.micon(k),Rect2(r.position.x+30,y,32,27));u.txt(Vector2(r.position.x+72,y+6),"%d %s"%[N[i],DB.mname(k)],17);u.C.draw_rect(Rect2(r.position.x+220,y+10,160,8),Color(.05,.03,.06));u.C.draw_rect(Rect2(r.position.x+221,y+11,158.*minf(1.,N[i]/float(G.CART)),6),GOLD);y+=31
 		u.btn(Rect2(r.position.x+24,r.end.y-42,150,26),"Take it all",func():
-			if n>0:G.give("w"+str(a),n,null,true);G.give("m"+str(a),n,null,true);T.n=float(T.n)-n;G.stat("cart");G.audio.play("find");Fill.cart_(a);G.save(),{"off":n<=0,"size":16,"main":"Take it all","start":true})
+			if all_>0:
+				for i in 4:if N[i]>0:G.give(A[i]+str(a),N[i],null,true)
+				T.n=float(T.n)-N[0];T.s=float(T.get("s",0.))-N[2];G.stat("cart");G.audio.play("find");Fill.cart_(a);G.save(),{"off":all_<=0,"size":16,"main":"Take it all","start":true})
 	close_btn(r)
 var tr_a:="";var tr_b:=""
 var tr_n:=10
@@ -543,10 +673,11 @@ func s_trade()->void:
 	var a:=area_here();var good:bool=G.S.side=="collectors" and G.S.flags.has("side3");var gv:=3 if good else 2;var gt:=2 if good else 1;var B:=bench("Trading in "+DB.TOWNS[a],[],0,func(_i):pass);var L:Rect2=B[0];var Q:Rect2=B[1]
 	if not tr_a.ends_with(str(a)):tr_a="m"+str(a)
 	if not tr_b.ends_with(str(a)):tr_b="w"+str(a)
+	var wd:=93.*minf(1.,(L.size.x-122.)/368.) if L.size.x>=460. else 93.;if L.size.x>=460.:figure(Rect2(L.end.x-116,L.position.y+64,116,150),G.S.cls)
 	for q in 2:
 		var y:=L.position.y+q*150.;u.txt(Vector2(L.position.x+2,y),["You give","You get"][q],18,GOLD);var i:=0
 		for k in"mhcw":
-			var m:String=k+str(a);var r:=Rect2(L.position.x+i*93,y+26,88,96);var on:=(tr_a if q==0 else tr_b)==m
+			var m:String=k+str(a);var r:=Rect2(L.position.x+i*wd,y+26,wd-5.,96);var on:=(tr_a if q==0 else tr_b)==m
 			u.btn(r,"",func():
 				if q==0:
 					if tr_b==m:tr_b=tr_a
@@ -554,7 +685,7 @@ func s_trade()->void:
 				else:
 					if tr_a==m:tr_a=tr_b
 					tr_b=m,{"sel":on,"start":q==0 and i==0})
-			u.fit(DB.micon(m),Rect2(r.position+Vector2(14,6),Vector2(60,46)));u.txt(Vector2(r.get_center().x,r.position.y+56),u.hud.clip(DB.mname(m),84,13),13,INK if on else DIM,1);u.txt(Vector2(r.get_center().x,r.position.y+74),"you have %d"%int(G.S.mats[m]),12,DIM,1);i+=1
+			u.fit(DB.micon(m),Rect2(r.position+Vector2((wd-65.)*.5,6),Vector2(60,46)));u.txt(Vector2(r.get_center().x,r.position.y+56),u.hud.clip(DB.mname(m),wd-9.,13),13,INK if on else DIM,1);u.txt(Vector2(r.get_center().x,r.position.y+74),"you have %d"%int(G.S.mats[m]),12,DIM,1);i+=1
 	var have_:=int(G.S.mats[tr_a]);var most:=int(have_/gv);tr_n=clampi(tr_n,1,maxi(1,most));var x:=Q.position.x;var c:=Q.get_center().x
 	u.fit(DB.micon(tr_a),Rect2(x+8,Q.position.y+4,84,64));u.fit(DB.micon(tr_b),Rect2(Q.end.x-92,Q.position.y+4,84,64));u._arrow(Vector2(c,Q.position.y+36),0.,1.6)
 	u.txt(Vector2(x+50,Q.position.y+72),"-%d"%(tr_n*gv),18,RED,1);u.txt(Vector2(Q.end.x-50,Q.position.y+72),"+%d"%(tr_n*gt),18,GRN,1)
@@ -696,11 +827,11 @@ func s_map()->void:
 	var x:=q.end.x+14;var y:=q.position.y;if G.can_home():u.btn(Rect2(x,y,150,24),"Go home" if G.map_id!="in_home" else "Back to where you were",func():u.shut();G.go_home(),{"size":15 if G.map_id!="in_home" else 13,"off":G.map_id=="in_home" and G.S.get("back",{}).is_empty()});y+=31
 	u.txt(Vector2(x,y),"Travel to",17,GOLD);y+=22;var no_:=G.travel_no();var can:=no_==""
 	for a in range(1,7):
-		var on:bool=G.S.towns.has(str(a));u.btn(Rect2(x,y,150,22),DB.TOWNS[a] if on else "?",func():u.shut();G.go(DB.TOWN_MAP[a],"plaza",Vector3.INF,true),{"off":not on or not can or G.map_id==DB.TOWN_MAP[a],"start":a==1});y+=24
+		var on:bool=G.S.towns.has(str(a));u.btn(Rect2(x,y,150,22),DB.TOWNS[a] if on else "?",func():u.shut();G.travel(DB.TOWN_MAP[a],"plaza",Vector3.INF,true),{"off":not on or not can or G.map_id==DB.TOWN_MAP[a],"start":a==1});y+=24
 	if not can:var h_=u.pheight(no_,150,14);u.para(Vector2(x,y+2),no_,150,14,Color("ffb090"));y+=h_+4
 	elif G.S.towns.size()>0:u.para(Vector2(x,y+2),"Any time you are not in a fight or a dungeon.",150,13,DIM);y+=32
 	y+=4;G.town_gather()
-	for a in G.S.towns:u.txt(Vector2(x,y),"%s cart: %d"%[DB.TOWNS[int(a)],int(G.S.towns[a].n)],13,DIM);y+=13
+	for a in G.S.towns:u.txt(Vector2(x,y),"%s cart: %d"%[DB.TOWNS[int(a)],G.cart_most(a)],13,DIM);y+=13
 	var T:Array=G.quest.taken();var act:String=G.quest.active()
 	if T.size()>1:
 		y+=6;u.txt(Vector2(x,y),"Follow",17,GOLD);u.hud.cap(Vector2(x+138,y+8),"quest");y+=20
@@ -710,7 +841,7 @@ func s_map()->void:
 func _here(q:Rect2)->void:
 	var W=G.world;var m:Texture2D=W.mini;var size:=Vector2(W.gw,W.gh*World.MZ);var in_:=func(p:Vector3)->Vector2:return Vector2(p.x,p.z*World.MZ)+size*.5
 	var V:=mapview(q,m,size,Vector2(W.j.w,W.j.h*World.MZ)+Vector2(4,4),G.map_id,in_.call(G.player.position));var P:=func(p:Vector3)->Vector2:return V.call(in_.call(p))
-	if W.spots.has("door_home"):
+	if W.spots.has("door_home") and G.home_open():
 		var a:Vector2=P.call(W.spot("door_home")-Vector3(0,0,3.));if q.grow(-10).has_point(a):u.hud.house(a,1.5)
 		tag(q,a+Vector2(0,13),"Your house",15,GOLD)
 	for e in W.j.exits:
@@ -720,7 +851,7 @@ func _here(q:Rect2)->void:
 	for g in u.hud.gathers():
 		var a:Vector2=P.call(g[0]);if q.grow(-6).has_point(a):u.hud.gather_mark(a,g[1],g[2],1.15)
 	if W.j.kind=="town":
-		var cn:="Cart, %d"%int(G.S.towns[str(area_here())].n) if G.S.towns.has(str(area_here())) else "Cart";var d=8.+4.*mv.z
+		var cn:="Cart, %d"%G.cart_most(str(area_here())) if G.S.towns.has(str(area_here())) else "Cart";var d=8.+4.*mv.z
 		for n in[["work","Work table",0,-1.],["board","Notice board",0,.4],["cart",cn,0,-1.],["fire","Fire",0,.3],["forge","Forge",0,.4],["ench","Enchanting table",0,-1.3]]:
 			var p=W.spot(n[0]) if W.spots.has(n[0]) else null
 			if p!=null and (mv.z>1.5 or n[0] in["cart","fire"]) and (n[0]!="ench" or G.open_to("ench")):tag(q,P.call(p)+Vector2(0,-9.-d if n[3]<0. else d*n[3]),n[1],14,Color("ffe9b0"))
@@ -814,10 +945,11 @@ func slider(p:Vector2,k:String,label:String,def:float,st:=.1)->void:
 	var o:Dictionary=G.game.opt;var v:float=o.get(k,def);u.txt(p+Vector2(0,3),label,16);var f:=func(d:int):o[k]=clampf(v+st*d,0,1);G.game.apply()
 	u.btn(Rect2(p+Vector2(96,0),Vector2(156,20)),"",f.bind(1),{"bare":true,"adj":f});u.btn(Rect2(p+Vector2(96,0),Vector2(22,20)),"-",f.bind(-1),{"skip":true});u.C.draw_rect(Rect2(p+Vector2(124,6),Vector2(100,8)),Color(.05,.03,.06));u.C.draw_rect(Rect2(p+Vector2(125,7),Vector2(98*v,6)),GOLD);u.btn(Rect2(p+Vector2(230,0),Vector2(22,20)),"+",f.bind(1),{"skip":true})
 func s_options()->void:
-	var s:=z();var r:=Rect2(s.x*.5-300,s.y*.5-200,600,400);title(r,"Settings");var x:=r.position.x+24;var y:=r.position.y+54
+	var s:=z();var r:=Rect2(s.x*.5-300,s.y*.5-212,600,424);title(r,"Settings");var x:=r.position.x+24;var y:=r.position.y+54
 	slider(Vector2(x,y),"music","Music",.6);slider(Vector2(x,y+28),"sound","Sounds",.8);toggle(Vector2(x,y+64),"full","Full screen",true);toggle(Vector2(x,y+96),"arrow","Arrow to the next place",true);toggle(Vector2(x,y+128),"assist","Shots bend to the closest enemy",true);toggle(Vector2(x,y+160),"numbers","Damage numbers",true);toggle(Vector2(x,y+192),"bars","Bars over enemies",true);toggle(Vector2(x,y+224),"hide_helm","Hide your helmet",false);toggle(Vector2(x,y+256),"pixels","The old look, with big pixels",false)
 	var O:Dictionary=G.game.opt;var gx:=clampi(int(O.get("gfx",2)),0,2);u.txt(Vector2(x,y+285),"Graphics",16);u.btn(Rect2(x+96,y+282,156,22),["Low, the fastest","Medium","High"][gx],func():O["gfx"]=(gx+2)%3;G.game.apply())
-	var fp:=clampi(int(O.get("fps",0)),0,3);u.txt(Vector2(x,y+309),"Frames",16);u.btn(Rect2(x+96,y+306,156,22),["As many as fit","30 a second","60 a second","120 a second"][fp],func():O["fps"]=(fp+1)%4;G.game.apply())
+	var fp:=clampi(int(O.get("fps",0)),0,4);u.txt(Vector2(x,y+309),"Frames",16);u.btn(Rect2(x+96,y+306,156,22),["As many as fit","30 a second","60 a second","120 a second","240 a second"][fp],func():O["fps"]=(fp+1)%5;G.game.apply())
+	var aa:=clampi(int(O.get("aa",1)),0,2);u.txt(Vector2(x,y+333),"Anti-aliasing",15);u.btn(Rect2(x+96,y+330,156,22),["Off","Normal","Best, needs a fast card"][aa],func():O["aa"]=(aa+1)%3;G.game.apply(),{"off":bool(O.get("pixels",false))})
 	x+=300;u.txt(Vector2(x,y),"Help",18,GOLD);toggle(Vector2(x,y+28),"slowwarn","Big moves are slower",false,"Warnings last 40% longer");toggle(Vector2(x,y+70),"clear","Clearer warning colors",false);toggle(Vector2(x,y+102),"bigtext","Bigger talk text",false);toggle(Vector2(x,y+134),"calm","Shake the screen less",false)
 	toggle(Vector2(x,y+166),"keep","Keep your things when you fall",false,"No gravestone, nothing is lost")
 	var sp:=clampi(int(O.get("spiders",0)),0,2);u.txt(Vector2(x,y+213),"Spiders look like",16);u.btn(Rect2(x+122,y+210,120,22),["Spiders","Cats","Blobs"][sp],func():O["spiders"]=(sp+1)%3;G.game.apply())
@@ -838,7 +970,7 @@ func s_help()->void:
 
 # ---- the credits, once the story is told
 var cr_t:=0.
-const CREDITS:=[["Long Live the Thief",40,1],["A tale of stolen light",17,2],["",30,0],["Created by",15,2],["Dale",26,0],["",20,0],["Story, world, classes, creatures and rules",15,2],["from Dale's own design board",18,0],["",20,0],["Written in code, drawn and set to music by",15,2],["Claude",22,0],["",34,0],["With",15,2],["Remy Dee, who counted",18,0],["Corvin Vale, who apologized",18,0],["Wren Vale, who said good night back",18,0],["Nodd, who stayed awake",18,0],["Button, who asked you to keep it down",18,0],["Captain Nullblade, who asked three times",18,0],["Queen Maren, who carried a lamp",18,0],["",16,0],["Carol Brooks of Starbrook",18,0],["Claire Bell of Bellridge",18,0],["Polly Esther of Threadwell",18,0],["Wick Waxman of Dimwick",18,0],["Phil Ament of Afterglow",18,0],["Seymour Skye of Longshot",18,0],["",16,0],["Himothy, the Last Star",18,0],["and Alden, who held it",20,1],["",34,0],["Made with the Godot Engine",16,2],["",30,0],["Thank you for playing",24,1],["",40,0],["LONG LIVE THE THIEF",32,1]]
+const CREDITS:=[["Long Live the Thief",40,1],["A tale of stolen light",17,2],["",30,0],["Created by",15,2],["Dale",26,0],["",20,0],["Story, world, classes, creatures and rules",15,2],["from Dale's own design board",18,0],["",20,0],["Written in code, drawn and set to music by",15,2],["Claude",22,0],["",34,0],["With",15,2],["Remy Dee, who counted",18,0],["Corvin Vale, who apologized",18,0],["Wren Vale, who said good night back",18,0],["Nodd, who stayed awake",18,0],["Button, who asked you to keep it down",18,0],["Captain Nullblade, who asked three times",18,0],["Queen Maren, who carried a lamp",18,0],["",16,0],["Carol Brooks of Starbrook",18,0],["Doug Bellows of Bellridge",18,0],["Polly Esther of Threadwell",18,0],["Wick Waxman of Dimwick",18,0],["Phil Ament of Afterglow",18,0],["Seymour Skye of Longshot",18,0],["",16,0],["Himothy, the Last Star",18,0],["and Alden, who held it",20,1],["",34,0],["Made with the Godot Engine",16,2],["",30,0],["Thank you for playing",24,1],["",40,0],["LONG LIVE THE THIEF",32,1]]
 func s_credits()->void:
 	var s:=z();u.C.draw_rect(Rect2(Vector2.ZERO,s),Color(.02,.02,.05))
 	cr_t+=u.get_process_delta_time()*(4. if G.input.held("use") or G.input.held("attack") else 1.);var y:=s.y-cr_t*34.;var P:=[INK,GOLD,DIM]

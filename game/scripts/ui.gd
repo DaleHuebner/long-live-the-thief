@@ -1,6 +1,7 @@
 class_name Ui extends CanvasLayer
 ## Everything drawn over the world: health, talk, menus. Drawn by hand each frame, so mouse and controller work the same everywhere.
 var C:Control;var F:Font;var F2:Font;var sz:=Vector2(960,540);var z:=2.
+var crossing:={}   ## the name of the next place while the screen is dark, see _cross in g.gd
 var pops:=[];var nums:=[];var toasts:=[];var gains:=[];var ban:=["","",0.];var mapn:=["",0.]
 var fog:=0.;var sight:=0.;var fog_r:ColorRect;var hurt_:=0.;var fade_:=0.;var fade_c:=Color(.03,.03,.06)
 var lag:=1.;var bossb:Boss;var blag:=1.
@@ -125,13 +126,26 @@ func key(p:Vector2,a:String,s:String)->float:
 func _cart()->void:
 	var W=G.world;var a:=str(int(W.j.area))
 	if W.j.kind!="town" or not W.spots.has("cart") or not G.S.towns.has(a):return
-	var c=W.spot("cart");var n:=int(G.S.towns[a].n);var d=c.distance_to(G.player.position)
+	var c=W.spot("cart");var n:=G.cart_most(a);var d=c.distance_to(G.player.position)
 	if d<4.5 and not G.S.flags.has("cart1") and talk.is_empty() and G.quest.can():
-		G.S.flags["cart1"]=true;banner("The town cart","People load wood and metal into it for you, even while you are away");G.audio.play("find")
+		G.S.flags["cart1"]=true;banner("The town cart","People load materials into it for you, even while you are away");G.audio.play("find")
 	if n<20 or d>18.:return
-	var full_:=n>=1000;var q:=at_screen(c+Vector3(0,2.15,-1.8))-Vector2(0,sin(t*2.6)*2.5);var s:="Full" if full_ else str(n);var w:=width(s,16)+42.
+	var full_:=n>=G.CART;var q:=at_screen(c+Vector3(0,2.15,-1.8))-Vector2(0,sin(t*2.6)*2.5);if q.y>sz.y-118. and absf(q.x-sz.x*.5)<270.:return   # not across the health bar
+	var s:="Full" if full_ else str(n);var w:=width(s,16)+42.
 	hud.box(Rect2(q-Vector2(w*.5,24),Vector2(w,24)),Color(.09,.06,.09,.88),GOLD if full_ else Color("c8a060"),1.,8.);C.draw_colored_polygon(PackedVector2Array([q+Vector2(-5,0),q+Vector2(5,0),q+Vector2(0,6)]),GOLD if full_ else Color("c8a060"))
 	fit(DB.micon("w"+a),Rect2(q+Vector2(-w*.5+4,-22),Vector2(26,20)));txt(q+Vector2(-w*.5+34,-20),s,16,GOLD if full_ else INK)
+var cross_pic:Texture2D;var cross_n:=0
+func _crossing()->void:   ## between two places: where you are going. A new land gets its picture
+	var X:=crossing;X.t+=minf(get_process_delta_time(),.05);var a:=clampf(minf(X.t*6.,maxf(0.,(float(X.of)-X.t)*6.+.35)),0.,1.);var m:=sz*.5
+	if int(X.pic)>0:
+		if cross_n!=int(X.pic):
+			cross_n=int(X.pic);var im:=Image.new();cross_pic=null
+			if im.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://art/maps/land%d.webp"%cross_n))==OK:cross_pic=ImageTexture.create_from_image(im)
+		if cross_pic:var s:=cross_pic.get_size();var k=maxf(sz.x/s.x,sz.y/s.y)*(1.03+X.t*.012);C.draw_texture_rect(cross_pic,Rect2(m-s*k*.5,s*k),false,Color(.78,.78,.78,a))
+		C.draw_rect(Rect2(0,m.y-52,sz.x,104),Color(.04,.02,.05,.66*a));over=true
+		txt(Vector2(m.x,m.y-40),X.name,46,Color(GOLD,a),1);txt(Vector2(m.x,m.y+16),X.sub,20,Color(INK,a),1);over=false;return
+	var w:=width(X.name,30)*.5+26.;txt(Vector2(m.x,m.y-20),X.name,30,Color(INK if X.sub=="" else GOLD,a),1);if X.sub!="":txt(Vector2(m.x,m.y+18),X.sub,18,Color(INK,a),1)
+	for d in[-1.,1.]:C.draw_line(Vector2(m.x+d*w,m.y-3),Vector2(m.x+d*(w+70.*minf(1.,X.t*4.)),m.y-3),Color(GOLD,.7*a),1.5,true)
 func pop(n,s:String)->void:if s!="":pops.append([n,s,0.])
 var sp_t:=-9.
 func special(n,s:String)->void:sp_t=t;pops=pops.filter(func(p):return p.size()<4);pops.append([n,s,0.,true])   ## the name of the move, large, over your head
@@ -141,7 +155,11 @@ func num(n:Node3D,s:String,c:=Color.WHITE,small:=false,strong:=false)->void:
 func toast(s:String)->void:
 	for q in toasts:
 		if q[0]==s:q[1]=minf(q[1],.3);return
-	toasts.append([s,0.]);if toasts.size()>3:toasts.pop_front()
+	toasts.append([s,0.])
+	if toasts.size()>3:   # make room: first what has been read, a long line only when there is no other way
+		var i:=0;for k in 3:if toast_t(toasts[k][0])-toasts[k][1]<toast_t(toasts[i][0])-toasts[i][1]:i=k
+		if toasts[i][1]>1.5 or toasts.size()>4:toasts.remove_at(i)
+static func toast_t(s:String)->float:return clampf(2.2+s.length()*.062,4.,9.5)   ## how long a message stays: as long as it takes to read it calmly
 func gain(k:String,n:int)->void:
 	for g in gains:if g[0]==k and g[2]<2.5:g[1]+=n;g[2]=minf(g[2],.4);return
 	gains.append([k,n,0.])
@@ -168,8 +186,8 @@ func say(lines:Array)->int:
 	talk_end=.12;G.busy=was;fkey="";await get_tree().process_frame;return r
 signal advance
 var last_talk:={}
-const GHOSTS:=["abel","nan","tobb","jory","regent_"]   # memories, you see through them
-const WHO:={"abel":["Old Abel","folk"],"nan":["A sleeping woman","folk"],"tobb":["Tobb","folk"],"jory":["Jory","folk"],"regent_":["The Void Regent, long ago","void-regent"],"tilda":["Tilda, a Lamplighter","folk"],"witch":["The Witch", "ghostwood-witch"],"pale":["The Pale Hunter", "pale-hunter"],"captain":["Captain Nullblade", "captain-nullblade"],"golem":["The golem", "tungsten-golem"],"weaver5":["The Emberweaver", "emberweaver"],"maren":["Queen Maren", "maren"],"young":["A laughing young man", "young"],"thistle":["The Thistle Queen", "thistle-queen"],"ca":["Collector", "collector"],"cb":["Collector", "collector"],"col0":["Collector", "collector"],"col1":["Collector", "collector"],"va":["Voidguard", "voidsteel-knight"],"vb":["Voidguard", "voidsteel-knight"],"carver1":["Somebody long ago", "folk"],"carver2":["Somebody long ago", "folk"],"carver3":["Somebody long ago", "folk"],"uncle":["Pip's uncle", "folk"],"letter":["Alden's letter", "young"],"captain2":["Captain Nullblade", "captain-nullblade"],"remy":["Remy Dee","remy"],"carol":["Carol Brooks","singer"],"collector":["Collector","collector"],"collector2":["Collector","collector"],"claire":["Claire Bell","miner"],"nodd":["Nodd","nodd"],"button":["Button","button"],"polly":["Polly Esther","weaver"],"corvin":["Corvin Vale","corvin"],"wick":["Wick Waxman","chandler"],"phil":["Phil Ament","glassmaker"],"seymour":["Seymour Skye","lookout"],"queen":["Queen Maren","maren"],"wren":["Wren Vale","wren"],"alden":["Alden, the Void Regent","void-regent"],"ghost":["A memory","young"],"nullblade":["Captain Nullblade","captain-nullblade"],"widow":["The Mist Widow","mist-widow"],"loom":["The Loom Mother","loom-mother"],"himothy":["Himothy, the Last Star","himothy"],"voidguard":["Voidguard","voidsteel-knight"],"solmarch":["Solmarch","solmarch"],"queen2":["Queen Maren","maren"],"tam":["Tam","folk"],"bram":["Bram","folk"],"nell":["Nell","folk"],"odo":["Odo","folk"],"odo2":["Odo","folk"],"finn":["Finn","folk"],"marta":["Marta","folk"],"poster":["The Crown's poster",""],"":["",""],"note":["",""]}
+const GHOSTS:=["carver1","carver2","carver3","abel","nan","tobb","jory","regent_"]   # memories, you see through them
+const WHO:={"abel":["Old Abel","folk"],"nan":["A sleeping woman","folk"],"tobb":["Tobb","folk"],"jory":["Jory","folk"],"regent_":["The Void Regent, long ago","void-regent"],"tilda":["Tilda, a Lamplighter","folk"],"witch":["The Witch", "ghostwood-witch"],"pale":["The Pale Hunter", "pale-hunter"],"captain":["Captain Nullblade", "captain-nullblade"],"golem":["The golem", "tungsten-golem"],"weaver5":["The Emberweaver", "emberweaver"],"maren":["Queen Maren", "maren"],"young":["A laughing young man", "young"],"thistle":["The Thistle Queen", "thistle-queen"],"ca":["Collector", "collector"],"cb":["Collector", "collector"],"col0":["Collector", "collector"],"col1":["Collector", "collector"],"va":["Voidguard", "voidsteel-knight"],"vb":["Voidguard", "voidsteel-knight"],"carver1":["The First Guardian", "folk"],"carver2":["The Second Guardian", "folk"],"carver3":["The Third Guardian", "folk"],"uncle":["Pip's uncle", "folk"],"letter":["Alden's letter", "young"],"captain2":["Captain Nullblade", "captain-nullblade"],"remy":["Remy Dee","remy"],"carol":["Carol Brooks","singer"],"collector":["Collector","collector"],"collector2":["Collector","collector"],"claire":["Doug Bellows","miner"],"nodd":["Nodd","nodd"],"button":["Button","button"],"polly":["Polly Esther","weaver"],"corvin":["Corvin Vale","corvin"],"wick":["Wick Waxman","chandler"],"phil":["Phil Ament","glassmaker"],"seymour":["Seymour Skye","lookout"],"queen":["Queen Maren","maren"],"wren":["Wren Vale","wren"],"alden":["Alden, the Void Regent","void-regent"],"ghost":["A memory","young"],"nullblade":["Captain Nullblade","captain-nullblade"],"widow":["The Mist Widow","mist-widow"],"loom":["The Loom Mother","loom-mother"],"himothy":["Himothy, the Last Star","himothy"],"voidguard":["Voidguard","voidsteel-knight"],"solmarch":["Solmarch","solmarch"],"queen2":["Queen Maren","maren"],"tam":["Tam","folk"],"bram":["Bram","folk"],"nell":["Nell","folk"],"odo":["Odo","folk"],"odo2":["Odo","folk"],"finn":["Finn","folk"],"marta":["Marta","folk"],"poster":["The Crown's poster",""],"":["",""],"note":["",""]}
 var who_more:={}
 func who(id:String)->Array:
 	if id=="you":return [G.S.name,"you"]
@@ -184,7 +202,7 @@ func face(id:String)->void:
 		var h:=HeroRig.new();face_rig=h;face_vp.add_child(h);h.dress(G.player.rig.look);h.trail.visible=false
 	elif w[1]=="folk":
 		var h:=HeroRig.new();face_rig=h;face_vp.add_child(h);h.dress(Npc.folk(id));h.trail.visible=false
-	else:var m:=MobRig.new();m.setup(w[1]);face_rig=m;face_vp.add_child(m);m.process_mode=Node.PROCESS_MODE_ALWAYS;m.restyled.connect(func():face_id="";face(id))
+	else:var m:=MobRig.new();m.setup(w[1]);m.hide=FACE_HIDE.get(w[1],[]);face_rig=m;face_vp.add_child(m);m.process_mode=Node.PROCESS_MODE_ALWAYS;m.restyled.connect(func():face_id="";face(id))
 	face_rig.yaw=.35;face_rig.shown_yaw=.35;face_rig.param("glow_line",0.);face_rig.param("ghost",1. if id in GHOSTS else 0.)
 	for m in face_rig.mats:if m.next_pass:m.next_pass.set_shader_parameter("thick",.42);m.next_pass.set_shader_parameter("back",.07)
 	for i in 3:face_rig.tick(.05)
@@ -199,7 +217,8 @@ func face(id:String)->void:
 		s={"mohawk":1.16,"bun":1.16,"messy":1.10,"afro":1.10,"short":1.08,"swept":1.08,"hat":1.24}.get(st,1.02);top=1.42+(s-1.)*.42
 	var fc:Array=FACE.get(fk,[]);if fc.size()>3:face_rig.yaw=fc[3];face_rig.shown_yaw=fc[3]
 	face_cam.size=s;face_cam.rotation=Vector3(-.10,0,0);face_cam.position=Vector3(fc[2] if fc.size()>2 else 0.,top+.9,9.);face_sun.visible=true
-const FACE:={"void-regent":[1.45,.42],"captain-nullblade":[1.5,.34],"mist-widow":[1.75,.45],"loom-mother":[1.75,.42],"himothy":[2.3,.42],"loom-mother-cat":[1.78,.42,.14],"loom-mother-blob":[1.9,-.1],"remy":[.98,.17],"singer":[.98,.17],"miner":[.98,.17,.06],"weaver":[1.10,.225],"chandler":[.98,.17],"glassmaker":[.98,.17],"lookout":[1.02,.18],"corvin":[.98,.17],"wren":[.98,.17],"maren":[1.02,.19,.07],"nodd":[1.02,.17,.03,.62],"young":[1.02,.17],"collector":[.98,.17]}
+const FACE_HIDE:={"voidsteel-knight":["foreL","foreR"],"captain-nullblade":["armB"]}   # a shield or a sword would cut across the face
+const FACE:={"voidsteel-knight":[1.12,.17,.0,.3],"ghostwood-witch":[1.40,.26],"pale-hunter":[1.12,.27],"emberweaver":[1.30,.44],"solmarch":[2.3,.40],"void-regent":[1.45,.42],"captain-nullblade":[1.3,.42],"mist-widow":[1.75,.45],"loom-mother":[1.75,.42],"himothy":[2.3,.42],"loom-mother-cat":[1.78,.42,.14],"loom-mother-blob":[1.9,-.1],"remy":[.98,.17],"singer":[.98,.17],"miner":[.98,.17,.06],"weaver":[1.10,.225],"chandler":[.98,.17],"glassmaker":[.98,.17],"lookout":[1.02,.18],"corvin":[.98,.17],"wren":[.98,.17],"maren":[1.02,.19,.07],"nodd":[1.02,.17,.03,.62],"young":[1.02,.17],"collector":[.98,.17]}
 var face_n:=0        ## set by the tests
 func face_size()->void:   ## as many points as the frame has on this screen, so that nothing is stretched
 	var n:=face_n if face_n>0 else maxi(106,int(round(106.*z)));if face_vp.size.x!=n:face_vp.size=Vector2i(n,n)
@@ -214,7 +233,7 @@ func tick(dt:float)->void:
 	t+=dt;var w:Vector2=get_window().size;z=maxf(1.,minf(w.x/960.,w.y/540.));if G.stage.pixels:z=minf(z,float(G.stage.zoom_f))
 	C.scale=Vector2(z,z);low.scale=C.scale;sz=w/z;C.size=sz;mouse=get_window().get_mouse_position()/z
 	for a in[pops,nums]:for i in range(a.size()-1,-1,-1):a[i][3 if a==nums else 2]+=dt;if a[i][3 if a==nums else 2]>(.85 if a==nums else 1.2) or (a==pops and not is_instance_valid(a[i][0])):a.remove_at(i)
-	for i in range(toasts.size()-1,-1,-1):toasts[i][1]+=dt;if toasts[i][1]>4.:toasts.remove_at(i)
+	for i in range(toasts.size()-1,-1,-1):toasts[i][1]+=dt if talk.is_empty() and fade_<.5 or toasts[i][1]<.3 else 0.;if toasts[i][1]>toast_t(toasts[i][0]):toasts.remove_at(i)
 	for i in range(gains.size()-1,-1,-1):gains[i][2]+=dt;if gains[i][2]>3.2:gains.remove_at(i)
 	if ban[2]>0.:ban[2]+=dt;if ban[2]>3.2:ban[2]=0.
 	if mapn[1]>0.:mapn[1]+=dt;if mapn[1]>3.:mapn[1]=0.
@@ -235,6 +254,9 @@ func tick(dt:float)->void:
 		if not talk.has("ask") and (G.input.hit("ok") or G.input.hit("attack")) and talk_end<=0.:
 			if not talk.done:talk.done=true;talk.n=9999.
 			else:advance.emit()
+	if not G.in_test:
+		var mm:=Input.MOUSE_MODE_HIDDEN if G.input.pad or aiming() else Input.MOUSE_MODE_VISIBLE
+		if Input.mouse_mode!=mm:Input.mouse_mode=mm
 	_menu_input();C.queue_redraw();low_t+=dt
 	var show_:bool=G.in_game and not hide_hud and screen=="" and talk.is_empty() and not G.busy and scene_bars<=.3 and G.player!=null and G.world!=null
 	if show_!=low.visible or low_t>=.032 and show_:low.visible=show_;low_t=0.;low.queue_redraw()
@@ -292,10 +314,15 @@ func _first()->int:   ## where a menu begins
 	for i in hot.size():if _can(i) and hot[i][2].has("start"):return i
 	for i in hot.size():if _can(i) and not hot[i][2].get("off",false):return i
 	return 0
+func _beside(a:Rect2,d:Vector2)->bool:   ## is there anything at all to that side
+	for i in hot.size():
+		if i!=focus and _can(i) and not hot[i][2].get("off",false):
+			var q:Rect2=hot[i][0];if (q.position.x-a.end.x if d.x>0. else a.position.x-q.end.x)>=-5.:return true
+	return false
 func _move(d:Vector2)->void:
 	if focus<0 or focus>=hot.size():focus=_first();return
 	var a:Rect2=hot[focus][0];var side:=d.x!=0.;var k:=0 if side else 1;var o:=1-k;var b:=-1
-	for wrap in 2:   # first what lies that way, then around to the other end of the same row or column
+	for wrap in (1 if side and _beside(a,d) else 2):   # first what lies that way, then around to the other end of the same row or column
 		var best:=1e9
 		for i in hot.size():
 			if i==focus or not _can(i):continue
@@ -304,6 +331,13 @@ func _move(d:Vector2)->void:
 			var g:=maxf(0.,maxf(q.position[o]-a.end[o],a.position[o]-q.end[o]));if g>(26. if side else 1e6) or (wrap==1 and g>0.):continue
 			var v:=f+g*(6. if side else 1.6)+absf(q.get_center()[o]-a.get_center()[o])*.3;if v<best:best=v;b=i
 		if b>=0:break
+	if b<0 and side:   # nothing beside it: the closest one that way, however much higher or lower
+		var best:=1e9
+		for i in hot.size():
+			if i==focus or not _can(i) or hot[i][2].get("off",false):continue
+			var q:Rect2=hot[i][0];var f:float=(q.position.x-a.end.x) if d.x>0. else (a.position.x-q.end.x)
+			if f<-5.:continue
+			var v:=maxf(0.,f)*.6+absf(q.get_center().y-a.get_center().y)-(400. if hot[i][2].get("sel",false) and hot[i][2].has("start") else 0.);if v<best:best=v;b=i
 	if b>=0:focus=b;at_=hot[b][0];G.audio.play("tick",-14.)
 ## what the buttons of the controller do here
 func _hints()->void:
@@ -329,6 +363,7 @@ func draw(_c:Control)->void:
 	if hurt_>.01:for i in 4:var a:=hurt_*.16*(4-i);var q:=i*7.;C.draw_rect(Rect2(Vector2(q,q),sz-Vector2(q,q)*2.),Color(.8,.1,.08,a),false,7.)
 	if scene_bars>0.:C.draw_rect(Rect2(0,0,sz.x,34*scene_bars),Color(.02,.02,.05));C.draw_rect(Rect2(0,sz.y-34*scene_bars,sz.x,34*scene_bars),Color(.02,.02,.05))
 	if fade_>.001:C.draw_rect(Rect2(Vector2.ZERO,sz),Color(fade_c,fade_))
+	if not crossing.is_empty() and fade_>.6:_crossing()
 	if scene_text!="":
 		para(Vector2(sz.x*.5-250,sz.y*.42),scene_text,500,20,Color("3a2114") if fade_c.v>.6 and fade_>.4 else INK,-1,1);hud.cap(Vector2(sz.x-34,sz.y-24),"ok",false);txt(Vector2(sz.x-50,sz.y-30),"Continue",13,DIM,2)
 	if not card.is_empty():_card()
@@ -348,7 +383,7 @@ func draw(_c:Control)->void:
 		if focus<0 or focus>=hot.size():focus=_first();ring=hot[focus][0]
 		at_=hot[focus][0]
 		if G.input.pad and not at_.size==Vector2.ZERO:
-			ring=Rect2(ring.position.lerp(at_.position,.45),ring.size.lerp(at_.size,.45));C.draw_rect(ring.grow(2.+.6*sin(t*6.)),Color(GOLD,.9),false,2.)
+			var rk:=1.-exp(-36.*get_process_delta_time());ring=Rect2(ring.position.lerp(at_.position,rk),ring.size.lerp(at_.size,rk));C.draw_rect(ring.grow(2.+.6*sin(t*6.)),Color(GOLD,.9),false,2.)
 	if G.input.pad and screen!="" and screen!="credits" and talk.is_empty():_hints()
 	if tip_.size()>0:_tip()
 func _tip()->void:
@@ -411,7 +446,7 @@ func _hud()->void:
 		if on:_arrow(q+Vector2(0,bob),PI*.5)
 		elif G.S.opt.get("arrow",true):
 			var c0:=sz*.5;var d:=(q-c0);var k:=minf((sz.x*.5-m)/maxf(absf(d.x),.01),(sz.y*.5-m-12)/maxf(absf(d.y),.01));_arrow(hud.clear_of(c0+d*minf(k,1.))+d.normalized()*bob,d.angle())
-	hud.grave_mark()
+	hud.grave_mark();hud.exits();_cross()
 	if bossb and is_instance_valid(bossb):
 		var w:=minf(420.,sz.x-540.);w=maxf(w,260.);var x0:=(sz.x-w)*.5;var yb:=34.;txt(Vector2(sz.x*.5,yb-20),bossb.d.n,20,INK,1);C.draw_rect(Rect2(x0-2,yb-2,w+4,13),Color(.05,.03,.06,.95));C.draw_rect(Rect2(x0,yb,w*clampf(blag,0,1),9),Color("8a3020"));C.draw_rect(Rect2(x0,yb,w*clampf(bossb.hp/bossb.maxhp,0,1),9),Color("e0503c"));C.draw_rect(Rect2(x0,yb,w*clampf(bossb.hp/bossb.maxhp,0,1),2),Color("ff9a78"));C.draw_rect(Rect2(x0-2,yb-2,w+4,13),Color("c8a060"),false,1.);C.draw_rect(Rect2(x0+w*.5,yb,1,9),Color(0,0,0,.6))
 		if bossb.shield>0.:C.draw_rect(Rect2(x0,yb-4,w*bossb.shield/maxf(bossb.shield0,1.),2),Color("fff0a0"))
@@ -419,13 +454,28 @@ func _hud()->void:
 	if not G.near.is_empty() and not P.ko:
 		var p:Vector3=G.near.node.position if G.near.has("node") and is_instance_valid(G.near.node) else G.near.pos;var q:=at_screen(p+Vector3(0,float(G.near.get("h",2.1)),0));var n:=G.input.name("use");var w:=width(n)+16+width(G.near.label);if absf(q.x-sz.x*.5)<220.+w*.5:q.y=minf(q.y,hud.top-26.);C.draw_rect(Rect2(q.x-w*.5-4,q.y-3,w+8,22),Color(.05,.03,.07,.8));key(Vector2(q.x-w*.5,q.y),"use",G.near.label)
 	_messages()
+## while you play, the mouse is a small crosshair. With a controller it stands where you aim, as far as your weapon reaches
+func aiming()->bool:return G.in_game and G.player!=null and G.world!=null and screen=="" and talk.is_empty() and card.is_empty() and not G.busy and not G.changing and scene_bars<=.3 and not hide_hud and not G.player.ko and fade_<.5
+func _cross()->void:
+	if not aiming():return
+	var P:=G.player;var p:=mouse
+	if G.input.pad or G.input.test:
+		if not P.aims:return
+		p=at_screen(P.position+P.aim*P.reach_to()+Vector3(0,.6,0))
+	elif not Rect2(Vector2.ZERO,sz).has_point(p):return
+	var foe:=false
+	for e in G.enemies:if is_instance_valid(e) and e.alive():if at_screen(e.position+Vector3(0,.7,0)).distance_to(p)<20.+e.rad*14.:foe=true
+	var c:=Color("ff8a70") if foe else Color("fff4dc");var gap:=4. if P.atk=="" else 6.
+	for k in 2:
+		for i in 4:var d:=Vector2.from_angle(i*PI*.5);C.draw_line(p+d*gap,p+d*(gap+6.),Color(.04,.02,.05,.85) if k==0 else c,4. if k==0 else 1.8,true)
+		C.draw_circle(p,2.4 if k==0 else 1.2,Color(.04,.02,.05,.85) if k==0 else c)
 func _arrow(p:Vector2,a:float,k:=1.,c:=GOLD)->void:
 	var d:=Vector2(cos(a),sin(a))*k;var s:=Vector2(-d.y,d.x);C.draw_colored_polygon(PackedVector2Array([p+d*11,p-d*7+s*9,p-d*3,p-d*7-s*9]),Color(.1,.05,.05));C.draw_colored_polygon(PackedVector2Array([p+d*8,p-d*5+s*6,p-d*2,p-d*5-s*6]),c)
 func _messages()->void:
 	if G.in_game:G.feats.draw(get_process_delta_time())
 	var y=hud.top-28. if not G.busy and scene_bars<.3 and screen=="" and talk.is_empty() and hud.top>0. else sz.y-34.
 	for i in range(toasts.size()-1,-1,-1):
-		var a:=clampf(minf(toasts[i][1]*5.,(4.-toasts[i][1])*2.),0.,1.);var w:=width(toasts[i][0],16);C.draw_rect(Rect2(sz.x*.5-w*.5-10,y-3,w+20,22),Color(.05,.03,.07,.75*a));txt(Vector2(sz.x*.5,y+1),toasts[i][0],16,Color(INK,a),1);y-=26
+		var a:=clampf(minf(toasts[i][1]*5.,(toast_t(toasts[i][0])-toasts[i][1])*2.),0.,1.);var w:=width(toasts[i][0],16);C.draw_rect(Rect2(sz.x*.5-w*.5-10,y-3,w+20,22),Color(.05,.03,.07,.75*a));txt(Vector2(sz.x*.5,y+1),toasts[i][0],16,Color(INK,a),1);y-=26
 	var gy:=sz.y*.5
 	for g in gains:var a:=clampf(minf(g[2]*6.,(3.2-g[2])*2.),0.,1.);fit(DB.micon(g[0]),Rect2(14,gy,26,20),Color(1,1,1,a));txt(Vector2(46,gy+4),"+%d %s"%[g[1],DB.mname(g[0])],16,Color(INK,a));gy+=24
 	if mapn[1]>0. and ban[2]<=0.:var a:=clampf(minf(mapn[1]*3.,(3.-mapn[1])*2.),0.,1.);txt(Vector2(sz.x*.5,sz.y*.2),mapn[0],30,Color(INK,a),1)

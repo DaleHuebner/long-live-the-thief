@@ -12,10 +12,11 @@ func _ready()->void:
 	var sun:=DirectionalLight3D.new();vp.add_child(sun);sun.look_at_from_position(Vector3(-.45,.85,.42),Vector3.ZERO);sun.shadow_enabled=true;sun.shadow_bias=.03;sun.shadow_normal_bias=.8;sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL;sun.directional_shadow_max_distance=60
 	var fl:=MeshInstance3D.new();fl.mesh=PlaneMesh.new();fl.mesh.size=Vector2(40,40);var m:=StandardMaterial3D.new();m.albedo_color=Color(.36,.47,.36);m.roughness=1.;fl.material_override=m;vp.add_child(fl)
 	var out:=Image.create(cw*n,ch*rows.size(),false,Image.FORMAT_RGB8);var worst:={}
+	if a.has("flow"):HeroRig.flow=float(a.flow)
 	for r in rows.size():
 		var q:PackedStringArray=str(rows[r]).split(",");var cls:=q[2];var tier:=int(q[1]);var gear:={}
 		if tier>0:
-			for s in["helm","chest","legs","gloves","boots","shield"]:gear[s]=[cls,mini(tier,6)]
+			for s in["helm","chest","legs","gloves","boots","shield"]:if not a.has("helmonly") or s=="helm" or (s=="chest" and a.has("chest")):gear[s]=[cls,mini(tier,6)] if s!="chest" or not a.has("chest") else [cls,int(a.chest)]
 		var h:=HeroRig.new();vp.add_child(h);h.dress({"weapon":"" if q[0]=="none" else q[0],"wtier":maxi(tier,1),"gear":gear,"cape":clampi(tier,0,6),"cloth":{"melee":"red","ranged":"green","magic":"purple"}.get(cls,"red"),"beard":"full" if cls=="melee" else "none","style":a.get("style","messy"),"hide_helm":a.has("nohelm")})
 		var act:=q[3];var sec:=float(q[4]);h.yaw=deg_to_rad(yaw);h.shown_yaw=h.yaw;var pos:=Vector3.ZERO;var dt:=1./60.
 		var mix:=act.begins_with("run+");var mv:=act.trim_prefix("run+")   # a move in the middle of a run

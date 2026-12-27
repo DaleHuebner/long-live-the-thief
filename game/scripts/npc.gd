@@ -10,6 +10,7 @@ var roam:=false;var wait_t:=randf_range(2.,7.);var gaze:=0.;var gaze_to:=0.;var 
 ## townspeople with a name always look like themselves, in the street and in the chat box:
 ## body, skin, hair color, hair, beard, clothes, eyes, and what they wear on top [slot, class, tier]
 const LOOKS:={
+"carver1":["man","light","silver","long","full","blue","gray",[["chest","magic",3],["legs","magic",3],["boots","magic",3]]],"carver2":["man","tan","brown","swept","full","blue","brown",[["chest","magic",2],["legs","magic",2],["boots","magic",2]]],"carver3":["man","fair","silver","bald","long","blue","gray",[["chest","magic",3],["legs","magic",3],["boots","magic",3]]],
 "abel":["man","fair","silver","bald","long","orange","gray",[]],"nan":["woman","tan","silver","braids","none","blue","brown",[]],"tobb":["man","olive","silver","short","tache","green","brown",[]],"jory":["man","olive","silver","swept","full","wine","brown",[]],
 "nell":["woman","fair","silver","bun","none","wine","green",[["chest","magic",2]]],"bram":["man","tan","brown","short","full","orange","brown",[]],"tam":["man","fair","red","messy","none","teal","green",[]],
 "odo":["man","olive","black","bald","tache","green","brown",[]],"finn":["man","brown","black","dreads","none","blue","amber",[["helm","ranged",1]]],"marta":["woman","light","brown","braids","none","purple","blue",[]],

@@ -100,7 +100,7 @@ def hawk():
     # star core with cracks of light
     p,n=on(b,cm,1.5,y+1.5);P_+=[E(p-n*1.0,(4.4,4.4,2.4),m('g_star'),frame((0,1,0),n)),plate(p+n*.9,frame((0,1,0),n),star_poly(8,8.4,3.4),.7,lambda q,d:WH(np.hypot(q[...,0],q[...,1])<3.0,m('g_sun2'),m('starg')))]
     for k in(-1,1):
-        X=nrm(cm(k*.97,.02,-.24 if k<0 else -.20));Y=nrm(V(0,1,0)-X*X[1]);P_+=fwing(V(k*5.8,y+6,1.0),X,Y,42,(('navy','starg'),('night','vglow'),'navy','night'),k)
+        X=nrm(V(k*.97,.02,-.24));Y=nrm(V(0,1,0)-X*X[1]);P_+=fwing(V(k*5.8,y+6,1.0),X,Y,42,(('navy','starg'),('night','vglow'),'navy','night'),k)
         hip=V(k*4.0,y-10,-1);kn=V(k*5.0,y-15.5,4);an=V(k*5.0,y-22,4.5);P_+=[blob([C(hip,kn,4.2,2.5,0)],1,'navy'),C(kn,an,1.3,1.15,m('brass'))]+claw(an,V(k*.15,-.55,.85),V(0,.8,.5),7.6,1.1,'hoof',.7,3,'brass')+[C(an,an+V(0,-2.6,-3.4),1.0,.1,m('hoof'))]
     for i,a in enumerate((-30,-15,0,15,30)):
         t=np.radians(a);d=nrm(cm(-.55+np.sin(t)*.9,-.85*np.cos(t),-.25));P_.append(plate(V(0,y-14.5,-9.5)+V(0,0,-.5*abs(i-2)),frame(d,cm(0,.1,1)),leaf_poly(29-abs(i-2)*2.5,4.2),.5,lambda q,e:WH(q[...,1]>20.5,m('starg'),WH(np.abs(q[...,1]-16.5)<1.0,m('vglow'),m('navy'))),lambda x,y:-.02*x*x))

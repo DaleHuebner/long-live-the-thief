@@ -210,7 +210,7 @@ func _fly()->void:   ## a ride over the clouds
 		talking[0]=true;await q.say(lines);talking[0]=false;li[0]=1
 	speak.call()
 	while (li[0]==0 or t<4.) and t<60.:
-		var dt=q.dt();t+=dt;b.position=o+Vector3(sin(t*.7)*.8,1.1+sin(t*1.7)*.25,cos(t*.9)*.3);b.yaw=PI/2;b.rig.vel=Vector3(3,0,0);if randf()<.7:G.fx.rise(b.position+Vector3(-1.2,0,0),1,Color("ffb040"),.5,-.4)
+		var dt=q.dt();t+=dt;b.position=o+Vector3(sin(t*.7)*.8,1.1+sin(t*1.7)*.25,cos(t*.9)*.3);b.yaw=PI/2;b.rig.vel=Vector3(3,0,0);if q.luck(.7):G.fx.rise(b.position+Vector3(-1.2,0,0),1,Color("ffb040"),.5,-.4)
 		for m in C:
 			m.position.x-=dt*(5.+m.scale.x);if m.position.x<-17.:m.position.x=17.;m.position.z=o.z+randf_range(-9,9)
 		await q.f()
@@ -249,7 +249,7 @@ func mirrors()->void:
 			if is_instance_valid(stray):q.temp.erase(stray);stray.queue_free()
 			L.append(ray(pos_[i],pos_[i+1] if i<2 else bs));G.audio.play("element",-4.);G.fx.rise(pos_[i],24,Color("ffe9a0"),.8,2.6);G.ui.toast(["The light jumps to the second mirror.","The light jumps to the third mirror.","The light hits the big door, and the door swings open."][i])
 		q.evs.erase(ev);q.note="";q.mark_here("mir","m3")
-	q.obj("Climb to Sunspear.","boss");await q.boss("sunspear","boss",{"r":9.,"say":["|You're at the top of the highest tower. Sunspear stands in front of you, and its armor is as bright as the sun.","|It salutes you, like a knight before a duel. Then it raises its shield, and the shield begins to glow.","|There are stone pillars up here. When the shield shines at you, hide behind one of them."],"at_half":"The beam turns faster. Keep a pillar between you and the light!"});q.won("m5a");q.scene_on();await q.say(["|Sunspear lays down its spear. From up here, you can see the whole golden city, and the Wall of Light all around it.","|Right behind the wall, you can see the roofs of Afterglow. The wall stops at their front doors. Somebody planned it that way.","|You think of all the jars down there, and of the names on the labels."]);q.key_half(5,"l");await q.wait(2.);q.scene_off()
+	q.obj("Climb to Sunspear.","boss");await q.boss("sunspear","boss",{"stay":"sunspear_","r":9.,"say":["|You're at the top of the highest tower. Sunspear stands in front of you, and its armor is as bright as the sun.","|It salutes you, like a knight before a duel. Then it raises its shield, and the shield begins to glow.","|There are stone pillars up here. When the shield shines at you, hide behind one of them."],"at_half":"The beam turns faster. Keep a pillar between you and the light!"});q.won("m5a");q.scene_on();await q.say(["|Sunspear lays down its spear. From up here, you can see the whole golden city, and the Wall of Light all around it.","|Right behind the wall, you can see the roofs of Afterglow. The wall stops at their front doors. Somebody planned it that way.","|You think of all the jars down there, and of the names on the labels."]);await q.key_drop(5,"l",q.fell,"Pick up the half of the key that Sunspear left for you.");await q.wait(1.8)
 # ---------------------------------------------------------------- The Emberweaver's Wall
 func wall()->void:
 	var W=G.world;var P:=G.player
@@ -262,15 +262,15 @@ func wall()->void:
 				b._fight(P2,I);I.fake_move=Vector2.ZERO;return true)
 			while p<1.:
 				var dt=q.dt();var d:=P.position.distance_to(at)
-				if d<3.1:p+=dt/7.;if randf()<.3:G.fx.spark(at+Vector3(0,1.2,0),3,Color("ffc060"),3.)
+				if d<3.1:p+=dt/7.;if q.luck(.3):G.fx.spark(at+Vector3(0,1.2,0),3,Color("ffc060"),3.)
 				rad=maxf(2.9,rad-dt*.85);h.o.rad=rad;for m in h.meshes:Fx.setp(m,"a",Vector4(rad,0,0,0));Fx.setp(m,"p",.55)
 				burn-=dt
 				if d>rad+.2 and burn<=0.:burn=.8;P.take({"d":DB.at(DB.ND,maxi(1,G.lv()))*.7,"c":"magic","m":1.,"src":null},at);G.fx.spark(P.position+Vector3(0,.5,0),8,Color("ff8a30"),3.)
 				q.note="Threads: %d of 3\nCutting: %d%%"%[i,int(minf(p,1.)*100.)];await q.f()
 			q.remove_meta("bot");h.cancel();q.temp.erase(up);up.queue_free();gl.queue_free();G.audio.play("break");G.stage.shake=.2;G.fx.puff(at,30,Color("ffd890"));G.ui.toast(["The wall is flickering.","A hole opens in the wall, and you can see stars through it.","The last thread breaks. The weaver has heard you."][i])
 		q.note="";q.mark_here("cut","t3")
-	q.obj("Face the Emberweaver.","boss");await q.boss("emberweaver","boss",{"r":9.,"say":["weaver5|Stop that! I'm the Emberweaver, and this wall is my work. Do you know how long it took me to weave it?","weaver5|The Queen told me that everyone behind it will be safe. So I can't let you tear it down."],"at_half":"The ring of fire closes in faster. Run to the middle!"});q.won("m5b");q.scene_on()
-	await q.say(["weaver5|Enough. I can't weave anymore. My hands have been burned for years, and nobody ever asked me about them.","weaver5|There are houses outside the wall. I once told the Queen that I could make it bigger, so that they would be safe, too. I only needed until spring.","weaver5|She told me never to ask again. So I stopped asking. I shouldn't have.","|The Emberweaver opens a burned hand and gives you the second half of the key."]);q.key_half(5,"r");await q.wait(2.);q.scene_off()
+	q.obj("Face the Emberweaver.","boss");await q.boss("emberweaver","boss",{"stay":"weaver5","r":9.,"say":["weaver5|Stop that! I'm the Emberweaver, and this wall is my work. Do you know how long it took me to weave it?","weaver5|The Queen told me that everyone behind it will be safe. So I can't let you tear it down."],"at_half":"The ring of fire closes in faster. Run to the middle!"});q.won("m5b");q.scene_on()
+	await q.say(["weaver5|Enough. I can't weave anymore. My hands have been burned for years, and nobody ever asked me about them.","weaver5|There are houses outside the wall. I once told the Queen that I could make it bigger, so that they would be safe, too. I only needed until spring.","weaver5|She told me never to ask again. So I stopped asking. I shouldn't have.","|The Emberweaver opens a burned hand, and the second half of the key falls to the ground."]);await q.key_drop(5,"r",q.fell,"Pick up the half of the key.");await q.wait(1.8)
 # ---------------------------------------------------------------- The Queen's Giant
 func giant()->void:
 	var W=G.world;var P:=G.player

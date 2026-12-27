@@ -175,6 +175,11 @@ def build(m):
                 if f(i)==f(j):extra+=1
                 par[f(i)]=f(j);L=curve(P[i][1:],P[j][1:],m.seed+i*31+j,.12);m.ways.append((L,g.uniform(3.4,4.4)));
                 if P[i][0][0]!='s' :m.paths.append(L)
+    if m.id=='thorn_garden':
+        A=m.paths[0];J_=A[len(A)//2];m.paths=[A];k_=0
+        for n,q in m.nodes.items():
+            if min(np.hypot(q[0]-p[0],q[1]-p[1]) for p in A)>5 and q[0]<-24:
+                l=np.hypot(q[0]-J_[0],q[1]-J_[1]);e_=(q[0]+(J_[0]-q[0])*min(q[2]*.4,l*.4)/l,q[1]+(J_[1]-q[1])*min(q[2]*.4,l*.4)/l);m.ways.append(([J_,q[:2]],3.4));m.trails.append((curve(J_,e_,m.seed+k_*5+1,.07),.95));k_+=1
     if m.kind=='wild' and m.id!='thorn_garden':m.ways=[(L,w*1.22) for L,w in m.ways]
     ns=(vn(m.seed,X/5,Z/5)-.5)*m.noise*2+(vn(m.seed+1,X/1.7,Z/1.7)-.5)*m.noise*.7
     D=np.full(X.shape,99.)
@@ -365,6 +370,16 @@ def build(m):
                     if any(abs(a-e['x'])<3.4 and abs(b-e['z'])<4.4 or abs((a-e['x'])*e['dz']+(b-e['z'])*e['dx'])<2.9 and abs((a-e['x'])*e['dx']+(b-e['z'])*e['dz'])<7 for e in m.exits):continue
                     m.trees.append([int(g.randint(3)),round(a,2),round(b,2),int(g.randint(2))]);dark(a+1.0,b-.2,2.6,1.5,.34)
                     if m.border!='trees':solid.append((a,b,.45,.35))
+        # the edge of the woods has to look like an edge: where no tree could stand, thick bushes close the gap
+        if m.border=='trees':
+            gb=G(m.seed+77);T_=[(q[1],q[2],1.9 if q[0]<10 else 1.0) for q in m.trees];lk=[(e['x'],e['z'],e['dx'],e['dz']) for e in m.exits]
+            for pz in np.arange(-H/2+2,H/2-2,.8):
+                for px in np.arange(-W/2+2,W/2-2,.8):
+                    v=S(px,pz)
+                    if not .45<v<2.6 or any(np.hypot(px-q[0],pz-q[1])<q[2] for q in T_):continue
+                    if any(abs((px-x)*dz-(pz-z)*dx)<2.7 and (px-x)*dx+(pz-z)*dz>-7 for x,z,dx,dz in lk) or any(abs(px-q[0])<q[2] and abs(pz-q[1])<q[3] for q in getattr(m,'notree',[])) or any(x0<px<x1 and z0<pz<z1 for x0,x1,z0,z1 in m.walls):continue
+                    if m.water and float(ND.map_coordinates(wn,[[(pz+H/2)*2],[(px+W/2)*2]],order=1,mode='nearest')[0])<1.2 or any(abs(px-q[0])<q[2]+.5 and abs(pz-q[1])<q[3]+.5 for q in solid):continue
+                    a,b=px+gb.uniform(-.2,.2),pz+gb.uniform(-.2,.2);T_.append((a,b,1.15));m.trees.append([10+int(gb.randint(2)),round(a,2),round(b,2),int(gb.randint(2))]);dark(a+.2,b,1.0,.6,.4);m.gaps=getattr(m,'gaps',0)+1
         # bushes, tufts and flowers
         nb=int(m.w*m.h/ (26 if m.border=='trees' else 34)) if not getattr(m,'sand',0) else 0
         for _ in range(nb):
@@ -416,6 +431,7 @@ def build(m):
     if m.exits and m.kind!='d':
         l0=lab[int(round((m.exits[0]['z']-m.exits[0]['dz']*3+H/2)*2)),int(round((m.exits[0]['x']-m.exits[0]['dx']*3+W/2)*2))]
         bad+=['!'+k_ for k_,v in m.spots.items() if lab[int(round((v[1]+H/2)*2)),int(round((v[0]+W/2)*2))]!=l0]
+    if getattr(m,'gaps',0):print('  bushes in gaps:',m.id,m.gaps)
     return m.id,len(m.trees),len(m.props),len(m.groups),len(m.gather),m.parts,bad
 _PJ=None
 def PROPJ():

@@ -201,3 +201,41 @@ func p_gfxm()->void:   ## the brook in motion
 func p_curb()->void:   ## the edge stones where the paving bends: --at=map:x:z,...
 	for q in str(a.at).split(","):
 		var v:=q.split(":");await place(v[0],"");G.ui.visible=false;G.player.warp(G.world.slide(Vector3(float(v[1]),0,float(v[2])),Vector2(.01,0),.4));G.stage.view=.75;G.stage.view_to=.75;G.game.opt["view"]=.75;G.stage._scale();await f(40);await shot("%s_%s_%s"%[v[0],v[1],v[2]])
+func p_sides():   # the town cart, the board and the work table answer from every side
+	G.quest.running=true
+	for i in range(1,7):G.S.towns[str(i)]={"n":20.,"t":Time.get_unix_time_from_system()}
+	G.S.q=G.quest.find_q("g4");G.S.flags["table"]=true
+	for m in["starbrook","bellridge","threadwell","dimwick","afterglow","longshot"]:
+		G.enter(m,"");for k in 4:await T.get_tree().process_frame
+		G.quest.running=true
+		for s in[["cart","Town cart",1.8,1.5,1.05],["board","Notice board",1.6,1.1,.25],["work","Work table",1.5,1.25,.55]]:
+			var c:Vector3=G.world.spot(s[0])-Vector3(0,0,s[2]);var o:=""
+			for d in[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]]:
+				var q:=c+Vector3(d[0]*(s[3]+.6),0,d[1]*(s[4]+.6));if G.world.slide(q,Vector2(.001,0),.35).distance_to(q)>.3:o+=" -";continue
+				G.player.position=q;G._use();o+=" "+("ok" if G.near.get("label","")==s[1] else str(G.near.get("label","none")))
+			print(m," ",s[1],":",o)
+func p_house()->void:   ## the locked house, the warning at the portal, and the names between two places
+	var S:=G.S;G.quest.running=true;S.q=G.quest.find_q("q4");await place("starbrook","plaza");ok("house shut before t3",not G.home_open() and not G.can_home())
+	G.player.warp(G.world.spot("door_home")+Vector3(0,0,.4));await f(10);print("at the door: ",G.near.get("label","-"))
+	if not G.near.is_empty():G.near.cb.call();await f(20);await shot("locked");ok("still outside",G.map_id=="starbrook")
+	S.q=G.quest.find_q("q6");S.flags["house_gift"]=true;await place("south_woods","mid");ok("house open",G.can_home());G.in_test=false;G.game.opt["spiders"]=0
+	G.go_home();await f(260);ok("home",G.map_id=="in_home" and not S.get("back",{}).is_empty())
+	G.travel("starbrook","plaza");await f(200);G.ui.advance.emit();await f(8);await shot("warn");ok("asked",G.ui.talk.has("ask"));G.ui.picked.emit(0);await f(120);ok("stay",G.map_id=="in_home" and not G.changing)
+	G.travel("starbrook","plaza");await f(200);G.ui.advance.emit();await f(5);G.ui.picked.emit(1);await f(260);ok("left, portal gone",G.map_id=="starbrook" and S.get("back",{}).is_empty())
+	for q in[["south_woods","small"],["bell_road" if G.quest.graph.has("bell_road") else "camps","land"]]:
+		G.go(q[0]);for k in 240:
+			await f(1);if G.now_cross>0. and G.now_cross<.6:await shot(q[1]);break
+		await f(200)
+	G.in_test=true
+func press(main:String)->bool:   ## presses the button with this name, if it can be pressed
+	for h in G.ui.hot:if h[2].get("main","")==main and not h[2].get("off",false):h[1].call();return true
+	return false
+func p_raise()->void:   ## a piece goes up one tier and keeps everything; a rare part goes in, comes out for another, and comes back when the piece is broken down
+	var S:=G.S;var sc=G.ui.sc;S.cls="melee";S.lv.melee=25;S.flags["table"]=true;S.towns={"1":{"n":4.,"t":Time.get_unix_time_from_system()},"2":{"n":4.,"t":Time.get_unix_time_from_system()}};S.q=G.quest.find_q("l5");await place("starbrook","plaza")
+	for k in S.mats:S.mats[k]=300
+	var it:=DB.item("chest","melee",2);it.tm=3;it.en=["thick" if DB.ENCH.has("thick") else DB.ENCH.keys()[0],2];S.wear.chest=it;G.player.refresh();var m0:Dictionary=S.mats.duplicate();var d0:float=float(DB.piece_def(it)[0])
+	sc.sel=it;sc.ctab=1;G.ui.open("craft");await f(6);ok("raise pressed",press("Raise it"));await f(6);ok("tier 3, temper and enchantment kept",int(it.t)==3 and int(it.tm)==3 and it.has("en") and S.wear.chest==it);ok("more defense",float(DB.piece_def(it)[0])>d0)
+	var paid:={};for k in m0:if S.mats[k]!=m0[k]:paid[k]=m0[k]-S.mats[k]
+	print("paid ",paid," new costs ",DB.cost(it));await shot("raise");S.lv.melee=25;await f(4);ok("tier 4 needs level 31",not press("Raise it"));G.ui.shut()
+	var ks:Array=DB.RARE.keys().filter(func(k):return DB.RARE[k][1]=="chest");if ks.is_empty():ok("no chest part",false);return
+	S.rare=[ks[0]];sc.rsel=ks[0];sc.sel=it;sc.ftab=4;G.ui.open("forge");await f(6);await shot("rare");ok("part goes in",press("Work it in") and it.get("uq","")==ks[0] and S.rare.is_empty());G.player.refresh();ok("it works",G.rare_on().has(ks[0]));G.ui.shut();print("health ",G.player.maxhp)

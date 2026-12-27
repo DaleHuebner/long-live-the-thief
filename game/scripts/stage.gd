@@ -21,6 +21,9 @@ var view:=VIEW;var view_to:=VIEW
 var gfx:=2:   ## 0 low, 1 medium, 2 high
 	set(v):
 		if v!=gfx:gfx=v;plain=0;slow=0.;fit()
+var aa:=1:   ## anti-aliasing: 0 off, 1 normal, 2 best
+	set(v):
+		if v!=aa:aa=v;plain=0;slow=0.;fit()
 var fogged:=true
 var haze:=.2   ## how much the far ground fades when it is flat
 var shake:=0.;var calm:=1.
@@ -44,11 +47,13 @@ func _init()->void:
 func _ready()->void:
 	show.texture=vp.get_texture();get_window().size_changed.connect(fit);fit()
 func fit()->void:
-	var w:Vector2=get_window().size;zoom_f=maxi(1,int(round(w.y/base)));rz=zoom_f if pixels else maxi(1,roundi(w.y/1250.));if (plain>3 or gfx==0) and not pixels:rz=mini(rz*2,zoom_f)
+	var w:Vector2=get_window().size;zoom_f=maxi(1,int(round(w.y/base)));rz=zoom_f if pixels else 1 if aa>0 and gfx>1 and plain==0 else maxi(1,roundi(w.y/1250.));if (plain>3 or gfx==0) and not pixels:rz=mini(rz*2,zoom_f)
 	px=PX*rz/zoom_f*view;full=gfx>0 and plain<2 and not pixels
-	var s:=Vector2i(ceili(w.x/rz)+4,ceili(w.y/rz)+4);vp.size=s;cam.size=s.y*px;vp.msaa_3d=Viewport.MSAA_DISABLED if pixels or plain>2 or gfx==0 else Viewport.MSAA_2X if gfx==1 else Viewport.MSAA_4X;sun.shadow_enabled=gfx>0
-	show.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR if rz>1 and not pixels else CanvasItem.TEXTURE_FILTER_NEAREST;sun.shadow_blur=0. if pixels else 1.
-	vp.scaling_3d_scale=clampf(2164./s.y,1.,2.) if gfx>1 and plain==0 and not pixels else 1.;if vp.scaling_3d_scale>1.4:vp.msaa_3d=Viewport.MSAA_2X   # High draws at up to twice the size, but never more points than 4K has
+	var s:=Vector2i(ceili(w.x/rz)+4,ceili(w.y/rz)+4);vp.size=s;cam.size=s.y*px;vp.msaa_3d=Viewport.MSAA_DISABLED if pixels or plain>2 or gfx==0 or aa==0 else Viewport.MSAA_2X if gfx==1 else Viewport.MSAA_4X;sun.shadow_enabled=gfx>0
+	show.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR if (rz>1 or aa>0) and not pixels else CanvasItem.TEXTURE_FILTER_NEAREST;sun.shadow_blur=0. if pixels else 1.
+	vp.scaling_3d_scale=clampf((3240. if aa>1 else 2164.)/s.y,1.,2.) if gfx>1 and plain==0 and not pixels and aa>0 else 1.   # High draws at up to twice the size, Normal never more points than 4K has
+	if aa==1 and vp.scaling_3d_scale>1.4:vp.msaa_3d=Viewport.MSAA_2X
+	grade_m.set_shader_parameter("aa",1. if aa>0 and not pixels and plain<2 else 0.)
 	post.visible=full;ao.visible=full;show.material=grade_m if full else null
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if pixels or gfx<2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	RenderingServer.global_shader_parameter_set("px_m",PX);RenderingServer.global_shader_parameter_set("px_k",float(rz)/zoom_f*view);RenderingServer.global_shader_parameter_set("soft",0. if pixels else 1.);RenderingServer.global_shader_parameter_set("hq",1. if full else 0.)
@@ -101,4 +106,5 @@ func _watch(dt:float)->void:
 	slow=maxf(0.,slow+(dt if Engine.get_frames_per_second()<minf(45. if plain<3 else 32.,most*.75) else -dt*2.))
 	if slow>4.:
 		plain+=1;slow=0.;fit()
+		if plain==1 and aa>0 and gfx>1 and G.in_game:G.ui.toast("The game was running slowly, so the anti-aliasing went down a step. You can choose it in the settings.")
 		if plain==2 and G.in_game:G.ui.toast("The game was running slowly, so some light effects are off now. You can choose the graphics in the settings.")

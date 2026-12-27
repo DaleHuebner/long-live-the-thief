@@ -32,7 +32,7 @@ def loom():
             P_+=[E(b,(3.7,3.7,3.7),m('chitin')),C(b,kn,2.6,2.0,m('chitin')),E(kn,(3.3,3.3,3.3),m('brass')),C(kn,md,1.9,1.5,m('chitin')),E(md,(2.35,2.35,2.35),m('brass')),C(md,ft,1.45,.12,m('tung'))]
     hs=[]
     for k,p in((-1,(-14,-5.5,17)),(1,(11,-9.5,19))):
-        S=V(k*10.2,37.5,6);h=V(0,44,8)+cm(*p);el=ik(S,h,12.5,(k*1.0,.25,.35));P_+=[C(S,el,2.3,1.9,m('chitin')),E(el,(2.3,2.3,2.3),m('brass')),C(el,h,1.8,1.2,m('chitin'))]+claw(h,nrm(h-el),cm(0,1,0),4.2,.85,'tung',.5,3,'chitin');hs.append(h+nrm(h-el)*3.4)
+        S=V(k*10.2,37.5,6);h=V(0,44,8)+cm(*p);el=ik(S,h,12.5,(-.75,-.8,.55) if k<0 else (1.0,.25,.35));P_+=[C(S,el,2.3,1.9,m('chitin')),E(el,(2.3,2.3,2.3),m('brass')),C(el,h,1.8,1.2,m('chitin'))]+claw(h,nrm(h-el),cm(0,1,0),4.2,.85,'tung',.5,3,'chitin');hs.append(h+nrm(h-el)*3.4)
     mid=(hs[0]+hs[1])/2-V(0,5,0);P_+=tube([hs[0],mid,hs[1]],[.55,.55],'thread',16);P_.append(E(mid,(2.6,2.6,2.6),m('thread')));P_.append(torus(mid,2.7,.5,'silk',(1,.6,.2)))
     fx=[];tg=cm(78,0,30)*V(1,0,1);p0=mid
     q=bez([p0,(p0+tg)/2+V(0,2,0),tg+V(0,9,0)],30);fx+=[C(q[i],q[i+1],.8,.8,m('thread')) for i in range(30)]
@@ -104,7 +104,7 @@ def skyrend():
     te=tl[-1];td=nrm(te-tl[-2]);P_.append(plate(te-td*1.5,frame(td,cm(.1,.2,1)),[(-.9,0),(-2.2,2.0),(-5.4,3.0),(-3.4,8.5),(0,18),(3.4,8.5),(5.4,3.0),(2.2,2.0),(.9,0)],.8,'membrane'))
     # wings: arm, three fingers and one clean sheet of skin per wing
     for k in(-1,1):
-        S=V(k*8.0,57,-3);X=nrm(cm(k*.97,0,-.30 if k<0 else -.22));Rw=np.stack([X,V(0,1,0),nrm(np.cross(X,V(0,1,0)))],1);w=lambda x,y,z=0:S+Rw@V(x,y,z)
+        S=V(k*8.0,57,-3);X=nrm(V(k*.97,0,-.30));Rw=np.stack([X,V(0,1,0),nrm(np.cross(X,V(0,1,0)))],1);w=lambda x,y,z=0:S+Rw@V(x,y,z)
         el,wr=(15,15),(26,36);tips=[(62,40),(56,12),(41,-8),(20,-15)]
         def scal(p,q_,d):
             mx,my=(p[0]+q_[0])/2,(p[1]+q_[1])/2;c_=np.array(wr);v=c_-np.array([mx,my]);v=v/np.linalg.norm(v);return [tuple((1-t)**2*np.array(p)+2*t*(1-t)*(np.array([mx,my])+v*d*2)+t*t*np.array(q_)) for t in(.2,.4,.6,.8)]

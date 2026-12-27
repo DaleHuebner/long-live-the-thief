@@ -13,6 +13,7 @@ uniform float see=0.;
 varying float bz;
 uniform vec4 tint : source_color=vec4(1.);
 uniform float glow_line=0.;
+uniform float crack=0.;   // glowing cracks in armor, 0 to 1.3
 uniform vec4 glow_c : source_color=vec4(0.);   // light that sits in a weapon, a: how much
 varying float mid;varying float ao;varying vec3 wpos;varying vec3 rest;varying float oy;varying float gr;
 void vertex(){mid=UV.x;ao=UV.y;rest=CUSTOM0.xyz;oy=MODEL_MATRIX[3].y;wpos=VERTEX;inw=distance(CAMERA_POSITION_WORLD,cam_w)<.6?1.:0.;bz=MODEL_MATRIX[3].z;}
@@ -45,6 +46,8 @@ void fragment(){
 	if(hq>.5&&inw>.5&&mod(floor(fl/2.),2.)<.5){vec3 b0=texture(pal,vec2(mid*t.x,4.5*t.y)).rgb*tint.rgb;EMISSION+=lamps_(wpos,mat3(INV_VIEW_MATRIX)*NORMAL,mat3(INV_VIEW_MATRIX)*VIEW,b0,rou,met)*(.55+.45*ao)*(1.-ff)*(1.-flash);}
 	if(ghost>0.){float r=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),1.6);float lo=1.-smoothstep(.0,.9,wpos.y-oy);ALBEDO*=1.-ghost*(.42+.35*lo);EMISSION+=vec3(.50,.68,.95)*ghost*(.14+.55*r+.16*lo);}
 	if(glow_c.a>.001){float r=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),1.5);ALBEDO*=1.-.35*min(glow_c.a,1.);EMISSION+=glow_c.rgb*glow_c.a*(.20+.55*r);}
+	if(crack>.01){vec3 c3=rest*.04;c3+=.30*vec3(grain3(c3*2.7+4.),grain3(c3*2.7+13.),grain3(c3*2.7+29.));float l1=abs(grain3(c3*1.9+1.)-.5);float l2=abs(grain3(c3*3.3+17.)-.5);float on=1.-smoothstep(crack*.62-.10,crack*.62+.02,grain3(c3*1.15+41.));float w=.012+.020*crack;
+		float ln=max(1.-smoothstep(w*.45,w,l1),(1.-smoothstep(w*.4,w*.9,l2))*step(.55,crack))*on;float gl=(1.-smoothstep(0.,w*4.5,l1))*on;float pl=.86+.14*sin(time_s*3.1+wpos.y*2.);ALBEDO*=1.-ln;EMISSION+=(vec3(1.,.74,.30)*ln*1.25+vec3(.95,.42,.10)*gl*.22)*pl*(1.-flash);}
 	EMISSION+=vec3(.85,.93,1.)*edge;
 }
 vec3 base_(float u){return texture(pal,vec2(u,5.5/9.)).rgb;}

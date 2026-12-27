@@ -17,6 +17,7 @@ func _ready()->void:
 	lessons=load("res://scripts/lessons.gd").new();lessons.add_to(self)
 	if ResourceLoader.exists("res://scripts/sides.gd"):var s=load("res://scripts/sides.gd").new();sides=s.quests(self);holders.append(s)
 	night2=load("res://scripts/starless.gd").new();night2.quests(self);holders.append(night2)
+const MINI_OF:={"m1a":["old-briarback","1l"],"m1b":["thistle-queen","1r"],"m2a":["cragjaw","2l"],"m2b":["mist-widow","2r"],"m3a":["loom-mother","3l"],"m3b":["tungsten-warden","3r"],"m4a":["captain-nullblade","4l"],"m4b":["pale-hunter","4r"],"m5a":["sunspear","5l"],"m5b":["emberweaver","5r"],"m6a":["star-eater","6l"],"m6b":["fallen-titan","6r"]}
 var lessons:RefCounted;var holders:=[];var night2:RefCounted
 # ---- where we are in the story
 func on_side()->bool:return G.S.get("track","")=="side" and not side_now().is_empty()
@@ -42,7 +43,7 @@ func map_opts(m:String)->Dictionary:
 	var s:=step();return s if not s.is_empty() and s.map==m else {}
 func gone(id:String)->bool:
 	var S:=G.S
-	if id=="remy":return S.flags.has("remy_taken") and not S.flags.has("remy_back")
+	if id=="remy":return S.flags.has("remy_taken") and not S.flags.has("remy_back") or str(cur().get("id",""))=="s3"
 	return S.flags.has("gone_"+id)
 func can()->bool:return not G.busy and not G.player.ko and not (running and not bool(step().get("open",false)) and bool(step().get("tight",false)))
 # ---- life of a step
@@ -163,7 +164,7 @@ func taken()->Array:
 	return o
 ## everything worth knowing about a quest you have taken: what to do, where, how far, what is done, what you get
 func info(id:String)->Dictionary:
-	var o:={"id":id,"title":"","text":"","map":"","done":[],"give":{},"pts":0,"kind":"The story","area":1}
+	var o:={"id":id,"title":"","text":"","map":"","done":[],"give":{},"pts":0,"kind":"Main story","area":1}
 	if id.begins_with("job:"):
 		for j in G.S.get("jobs",[]):
 			if "job:"+str(j.id)==id:
@@ -201,7 +202,7 @@ func hints()->Array:
 		elif old>=2:o.append("%d pieces of your armor are too weak for your level."%old)
 	if G.tool_most()>1 and mini(G.tool_lv("hatchet"),G.tool_lv("pickaxe"))<G.tool_most():o.push_front("%s too soft for the trees and rocks of %s. Any forge can change that, under Tools."%["Your tools are" if maxi(G.tool_lv("hatchet"),G.tool_lv("pickaxe"))<G.tool_most() else "Your hatchet is" if G.tool_lv("hatchet")<G.tool_lv("pickaxe") else "Your pickaxe is",DB.AREAS[G.tool_most()].replace("The ","the ")])
 	if G.open_to("ench") and int(S.sparks)>=5 and not G.own_weapon().has("en"):o.append("Your weapon has no enchantment yet.")
-	for a in S.towns:if int(S.towns[a].n)>=600:o.append("The cart in %s is full of materials for you."%DB.TOWNS[int(a)]);break
+	for a in S.towns:if G.cart_most(a)>=400:o.append("The cart in %s is full of materials for you."%DB.TOWNS[int(a)]);break
 	if not S.graves.is_empty():o.append("Your gravestone still has the things you lost. Follow the light blue arrow.")
 	if S.get("jobs",[]).is_empty() and S.towns.size()>0 and G.lv()<50:o.append("Notice boards in the towns pay for small jobs.")
 	return o
@@ -302,7 +303,7 @@ func log()->Array:
 		if i<G.S.q:o.append([c.title,2])
 		elif i==G.S.q:o.append([c.title,1])
 	if G.S.side!="":
-		for i in sides.get(G.S.side,[]).size():var c:Dictionary=sides[G.S.side][i];if int(G.S.side_q.get("i",0))>i:o.append([c.title,2])
+		for i in sides.get(G.S.side,[]).size():var c:Dictionary=sides[G.S.side][i];if int(G.S.side_q.get("i",0))>i:o.append([c.title,2,true])
 	return o
 # ============ words for the story files. every one of them stops when the step is stopped
 func f()->void:
@@ -311,6 +312,7 @@ func f()->void:
 var evs:=[]
 func every(c:Callable)->Callable:evs.append(c);return c
 func dt()->float:return minf(G.get_process_delta_time(),.05) if not G.in_test else 1./60.
+func luck(p:float)->bool:return randf()<p*dt()*60.   # p: the chance at 60 pictures a second, the same at any rate
 func wait(s:float)->void:
 	while s>0.:s-=dt();await f()
 func pos(p)->Vector3:
@@ -473,9 +475,17 @@ func town(a:int)->void:   ## an ally town is won
 func _tool_note(a:int)->void:   ## once the scene is over: what the metal and the wood are for
 	while G.in_game and (G.busy or scene or G.ui.ban[2]>0. or G.ui.screen!="" or not G.ui.talk.is_empty()):await get_tree().create_timer(.5).timeout
 	if G.in_game and G.map_id==DB.TOWN_MAP[a]:G.ui.banner("%s for your tools"%DB.MAT.m[a],"The trees and rocks here are harder. The forge makes your hatchet and pickaxe strong enough")
+## a miniboss lets go of its half of the key: it lands on the ground, you walk over and pick it up
+func key_drop(a:int,side:String,from,line:="")->void:
+	G.S.keys[str(a)+side]=true;G.save();if scene:scene_off()
+	var got:=[false];var P:=G.player;var p:=pos(from);var v:=P.position-p;v.y=0;var to:=p+(v.normalized() if v.length()>.3 else Vector3(0,0,1))*1.9
+	var d:Dictionary=G.Pick.drop({"kind":"key","id":side,"cb":func():got[0]=true},p,to);things_.append(d.thing);obj(line if line!="" else "Pick up the half of the black key.",d.at)
+	while not got[0]:await f()
+	mk=null;key_half(a,side)
 func key_half(a:int,side:String)->void:
 	G.S.keys[str(a)+side]=true;G.audio.play("key");var P:=G.player;P.rig.play("free_hold",1.6);G.ui.banner("Half a key","The %s half of a black key. It's freezing cold."%("left" if side=="l" else "right"));G.save()
 ## a miniboss or boss: walk up, hear it out, fight it
+var fell:=Vector3.ZERO                ## where the last one went down
 func boss(slug:String,spot,o:={})->Boss:
 	var b:Boss=G.spawn(slug,pos(spot),{"lv":G.lv()});b.tgt=null;mk=b;b.yaw=0.;b.rig.yaw=0.;b.rig.shown_yaw=0.;b.alpha=1.
 	while G.player.position.distance_to(b.position)>float(o.get("r",8.5)):b.rig.tick(dt());await f()
@@ -487,6 +497,10 @@ func boss(slug:String,spot,o:={})->Boss:
 	b.begin()
 	if o.has("at_half"):_half(b,o.at_half)
 	while is_instance_valid(b) and b.alive():await f()
+	if is_instance_valid(b):
+		fell=b.position
+		if o.has("stay"):   # beaten, but still here: it sits down where it stood
+			var n_:=npc(slug,o.stay,fell,0.);n_.rig.scale=b.rig.scale;n_.yaw=b.yaw;n_.rig.yaw=b.rig.yaw;n_.rig.shown_yaw=b.rig.shown_yaw;n_.sit=true;n_.face_you=false;G.enemies.erase(b);b.queue_free()
 	G.audio.boss(false);G.ui.boss_bar(null);G.arena=Vector3.INF;G.no_exit=false;G.boss=null
 	for h in G.fx.haz:h.cancel()
 	for e in G.enemies:if is_instance_valid(e) and e!=b and e.alive():e.no_pts=true;e.beaten()

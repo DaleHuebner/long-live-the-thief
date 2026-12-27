@@ -46,7 +46,7 @@ def wyvern():
         for z,l in((9.4,2.6),(7.2,1.8)):P_.append(C(H+V(k*(2.6-z*.05),-2.6,z),H+V(k*(2.5-z*.05),-2.6-l,z+.2),.55,.1,m('bone')))
     for i,(yy,z) in enumerate(((y+13,5.0),(y+8.6,-.6),(y+4,-7),(y-3,-13))):P_.append(shard(V(0,yy-2.0,z+1.5),V(0,1,-.75),6.5,2.0,'chitin',(1,0,0),.6))
     for k in(-1,1):
-        X=nrm(cm(k*.96,.06 if k<0 else .06,-.28));Y=nrm(V(0,1,0)-X*X[1]);P_+=memwing(V(k*5.2,y+4.5,2),np.stack([X,Y,np.cross(X,Y)],1),.80,'vcape','silkD')
+        X=nrm(V(k*.96,.06,-.28));Y=nrm(V(0,1,0)-X*X[1]);P_+=memwing(V(k*5.2,y+4.5,2),np.stack([X,Y,np.cross(X,Y)],1),.80,'vcape','silkD')
         hip=V(k*4.6,y-11,-6);kn=V(k*7.4,y-17,1.5);an=V(k*6.8,y-26,-1.5);P_.append(blob([C(hip,kn,3.9,2.5,0),C(kn,an,2.3,1.5,0)],1.2,'silkD'));P_+=claw(an,V(k*.10,-.75,.75),V(0,.7,.7),7.2,1.05,'bone',.65,3,'silkD')+[C(an,an+V(0,-3.0,-3.2),.9,.1,m('bone'))]
     tl=[(0,y-13,-10,4.2),(-3,y-22,-18,2.9),(-11,y-26,-23,2.0),(-20,y-21,-25,1.2),(-25,y-14,-25,.8)];P_.append(body(tl,'silkD',1.2,18));te=V(*tl[-1][:3]);td=nrm(te-V(*tl[-2][:3]));P_.append(plate(te-td*.8,frame(td,cm(0,0,1)),[(-.7,0),(-3.8,3.0),(0,10.5),(3.8,3.0),(.7,0)],.6,'vcape'))
     P_=scale(P_,.92);fx=[];mo=H*.92+cm(9,-4,4)

@@ -34,7 +34,7 @@ func houses()->void:
 	while is_instance_valid(e) and e.alive():
 		var dt=q.dt();left-=dt;q.meter=maxf(0.,left/30.);q.note="Houses holding on: %d of 3"%(3-i);var v:=at-P.position;v.y=0;var d:=v.length()
 		if d>3.4 and P.dash_t<=0.:P.position=W.slide(P.position,Vector2(v.x,v.z)/d*(1.7 if d<24. else .8)*dt,.38)
-		if randf()<.5:var a:=randf()*TAU;G.fx.sp.append([at+Vector3(cos(a)*9.,.7,sin(a)*7.),Vector3(-cos(a),0,-sin(a))*7.,0.,.8,Color("b48aff"),2.,0.])
+		if q.luck(.5):var a:=randf()*TAU;G.fx.sp.append([at+Vector3(cos(a)*9.,.7,sin(a)*7.),Vector3(-cos(a),0,-sin(a))*7.,0.,.8,Color("b48aff"),2.,0.])
 		if i<H.size() and is_instance_valid(H[i]):H[i].rotation.z=sin(left*9.)*.012*(1.-left/30.);H[i].position.y=.03*absf(sin(left*7.))*(1.-left/30.)
 		if left<=0.:
 			left=30.
@@ -122,9 +122,9 @@ func letter()->void:
 # ---------------------------------------------------------------- The Hunger, and The One Who Went Alone
 func hunger()->void:
 	var W=G.world;var P:=G.player;await q.boss("star-eater","boss",{"r":9.,"say":["|There's no light at all on this island. The Star Eater sits in the middle of it, like a hole in the world.","|The star at the bottom of the pit is called Himothy. This monster is Himothy's hunger. It climbs out at night and swallows the stars.","|And you can see them. They're still shining inside it."],"at_half":"The Black Star is getting faster! Keep walking away from it!"});q.won("m6a");q.scene_on();for i in 40:G.fx.rise(P.position+Vector3(randf_range(-6,6),0,randf_range(-5,5)),2,Color("fff0c0"),.4,5.);await q.wait(.05)
-	await q.say(["|The Star Eater falls apart, and the stars that it swallowed last come floating out.","|There are three of them. They rise past the islands and the town, all the way up to where they belong.","|So the stars that were eaten aren't gone. They can come back. All of them."]);q.key_half(6,"l");await q.wait(2.);q.scene_off()
+	await q.say(["|The Star Eater falls apart, and the stars that it swallowed last come floating out.","|There are three of them. They rise past the islands and the town, all the way up to where they belong.","|So the stars that were eaten aren't gone. They can come back. All of them.","|Something else has fallen out of the Star Eater. It's half of a black key."]);await q.key_drop(6,"l",q.fell,"Pick up the half of the black key.");await q.wait(1.8)
 func titan()->void:
-	var W=G.world;var P:=G.player;await q.boss("fallen-titan","boss",{"r":9.,"say":["|You know this man from the songs. He was the strongest fighter who ever lived, and in the songs, he wins every fight.","|He came down here alone to beat the star. He didn't tell anyone, because he didn't want his friends to get hurt.","|He lost. Now he wears the star's shield and guards its door, and he doesn't even know it."],"at_half":"The shield closes sooner now. Break it before it bursts!"});q.won("m6b");q.scene_on();await q.say(["|The shield breaks, and the Titan wakes up as if from a long dream. He looks at his own hands for a long time.","|Then he sits down next to the last door. He was strong enough for almost anything. He only should have brought somebody with him.","|Half of a key hangs around his neck, on a string with colored beads. A child must have made it for him. He gives it to you."]);q.key_half(6,"r");await q.wait(2.);q.scene_off()
+	var W=G.world;var P:=G.player;await q.boss("fallen-titan","boss",{"stay":"titan_","r":9.,"say":["|You know this man from the songs. He was the strongest fighter who ever lived, and in the songs, he wins every fight.","|He came down here alone to beat the star. He didn't tell anyone, because he didn't want his friends to get hurt.","|He lost. Now he wears the star's shield and guards its door, and he doesn't even know it."],"at_half":"The shield closes sooner now. Break it before it bursts!"});q.won("m6b");q.scene_on();await q.say(["|The shield breaks, and the Titan wakes up as if from a long dream. He looks at his own hands for a long time.","|Then he sits down next to the last door. He was strong enough for almost anything. He only should have brought somebody with him.","|Half of a key hangs around his neck, on a string with colored beads. A child must have made it for him. He takes it off and lays it down in front of you."]);await q.key_drop(6,"r",q.fell,"Pick up the half of the black key.");await q.wait(1.8)
 # ---------------------------------------------------------------- Keep It or Give It Back
 func choose()->void:
 	var W=G.world;var P:=G.player
@@ -142,7 +142,7 @@ func choose()->void:
 		q.obj("Beat the Starscale Wyrm and take the last of the stolen light.","wyrm");await q.near("wyrm",9.);var E=q.fight([["starscale-wyrm",walkable("wyrm",1.)]]);E[0].maxhp*=1.8;E[0].hp=E[0].maxhp;await q.beat(E);await q.wait(.5);q.scene_on();P.rig.play("free_reach",2.);for i in 40:G.fx.rise(P.position,4,Color("ffe9a0"),1.4,3.);await q.wait(.04)
 		await q.say(["|That was the last of it. Now all the light in the world is in your two hands.","|It's not that heavy. You get used to it. You remember where you've read that before."]);q.scene_off()
 	else:
-		q.obj("Carry the light up to the beacon. The Supernova Hawks will try to stop you.","fire");var f0=W.spot("fire");var E=q.fight([["supernova-hawk",walkable(W.spot("mid")+Vector3(10,0,-8))],["supernova-hawk",walkable(f0+Vector3(-6,0,4))]]);P.mods.run-=.12;var ev=q.every(func(_d):if randf()<.5:G.fx.rise(P.position,1,Color("ffe9a0"),.4,2.));var be=W.find("beacon",f0.x,f0.z,9.);var bp:Vector3=be.position if be else f0
+		q.obj("Carry the light up to the beacon. The Supernova Hawks will try to stop you.","fire");var f0=W.spot("fire");var E=q.fight([["supernova-hawk",walkable(W.spot("mid")+Vector3(10,0,-8))],["supernova-hawk",walkable(f0+Vector3(-6,0,4))]]);P.mods.run-=.12;var ev=q.every(func(_d):if q.luck(.5):G.fx.rise(P.position,1,Color("ffe9a0"),.4,2.));var be=W.find("beacon",f0.x,f0.z,9.);var bp:Vector3=be.position if be else f0
 		while true:
 			await q.use(bp+Vector3(0,0,1.),"Light the beacon",3.2)
 			E=E.filter(func(e):return is_instance_valid(e) and e.alive() and e.position.distance_to(bp)<16.)
@@ -230,7 +230,7 @@ func _keep(hi:Npc,bp:Vector3)->void:
 		t+=q.dt();G.stage.shake=maxf(G.stage.shake,.03);Fx.setp(gl,"k",.05+.1*t)
 		for i in 4:
 			var a:=t*3.4+i*TAU/4.;var h:=.3+3.4*fposmod(t*.36+i*.25,1.);var r:=2.6*sqrt(maxf(.05,1.-pow((h-1.8)/2.6,2.)));var p:=bp+Vector3(cos(a)*r,h,sin(a)*r);G.fx.sp.append([p,Vector3(-sin(a),0,cos(a))*1.4,0.,1.1,[Color("ffe9a0"),Color("b48aff"),Color("9ad8ff"),Color("ffb0c8")][i],2.4,0.])
-			var o:=P.position+Vector3(0,1.5,0);if randf()<.5:G.fx.sp.append([o,(p-o)*1.6,0.,.6,Color("fff0c0"),1.8,0.])
+			var o:=P.position+Vector3(0,1.5,0);if q.luck(.5):G.fx.sp.append([o,(p-o)*1.6,0.,.6,Color("fff0c0"),1.8,0.])
 		await q.f()
 	await q.say(["himothy|Oh. It's quiet now."]);var ca=W.prop("starcage",bp.x,bp.z,12.,1.,false);var ch=W.prop("chainb",bp.x,bp.z,0.,1.6,false);G.audio.play("pull",0.,.6);t=0.
 	while t<2.4:t+=q.dt();var u:=minf(1.,t/2.4);var y:=lerpf(15.,2.75,u*u*(3.-2.*u));ca.position.y=y;ch.position.y=y+4.2;ca.rotation.y=(1.-u)*1.6+.2;await q.f()

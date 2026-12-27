@@ -5,7 +5,12 @@ def hood(f,mat,dark,peak=(-.3,ry*.42,-rh*1.75),neck=True,trim=None):
     H=f.H;f.cap(1.12,rh*.4,ry*.42,'inside',(0,.1,-.2));f.cap(1.27,rh*.62,ry*.56,mat,(0,.35,-.4))
     rim=[H+V(np.sin(t)*rh*1.05,ry*.02+np.cos(t)*ry*1.02+.2,rh*(.5+.5*max(np.cos(t),0)**1.5)) for t in np.linspace(-2.35,2.35,25)];f.a([C(rim[i],rim[i+1],.85,.85,MT(trim or dark)) for i in range(24)])
     f.a(C(H+V(0,ry*.72,-rh*.75),H+V(*peak),rh*.52,.4,MT(mat)))
-    if neck:f.a(K(H+V(0,-ry*.5,-rh*.3),H+V(0,-ry*1.32,-rh*.05),rh*1.02,rh*1.02,(lambda q:WH(q[...,1]>ry*.36,m('inside'),mx(mat,q))),7,.4,.86))
+    if neck:collar(f,mat)
+def collar(f,mat):   # a short collar and two soft rolls of cloth round the neck: they rest on the shoulders, lower in front and at the back
+    H=f.H;f.a(K(H+V(0,-ry*.42,-rh*.28),H+V(0,-ry*.86,-rh*.08),rh*.99,rh*.90,(lambda q:WH(q[...,1]>ry*.17,m('inside'),mx(mat,q))),7,.3,.86))
+    for up,k,r in((0,.90,1.45),(.21,.95,1.2)):
+        c=[H+V(np.sin(t)*rh*k,-ry*(.80+(.30 if np.cos(t)>0 else .20)*np.cos(t)**2-up)+.12*np.cos(5*t),rh*(-.06+.86*k*np.cos(t))) for t in np.linspace(0,2*np.pi,25)]
+        f.a([C(c[n],c[n+1],r,r,MT(mat)) for n in range(24)])
 def rogue(s,icon=False,weapon=None,pose=None):
     f=fig(icon,1.3,.5,2.8);a=f.a;top,wa,H=f.top,f.wa,f.H;M,D,ST=MT(s['M']),MT(s['D']),s.get('strap','strap');TX=s['T'];U=m(s.get('U','dark'));arms(f,pose)
     for k in(-1,1):
@@ -159,7 +164,7 @@ def r5():
 def r6():
     SC=spots(scales('stars','starsD',2.3,6),'g_white',22,3,.24);SW=spots(scales('stars','starsD',2.4,7.5),'g_white',24,6,.26)
     def hel(f):   # a close hood with a short point: a gold star on the brow, a gold seam over the top, and a comet that sweeps back along each side
-        H=f.H;a=f.a;SM=scales('stars','starsD',2.4,7.5);hood(f,lambda q:WH((np.abs(q[...,0])<.62)&((q[...,2]<0)|(q[...,1]>ry*.5)),m('starg'),SM(q)),'stars',(0,ry*.32,-rh*1.45),False,'starg');a(K(H+V(0,-ry*.5,-rh*.3),H+V(0,-ry*1.32,-rh*.05),rh*1.02,rh*1.02,lambda q:WH(q[...,1]>ry*.36,m('inside'),SM(q)),7,.4,.86))
+        H=f.H;a=f.a;SM=scales('stars','starsD',2.4,7.5);hood(f,lambda q:WH((np.abs(q[...,0])<.62)&((q[...,2]<0)|(q[...,1]>ry*.5)),m('starg'),SM(q)),'stars',(0,ry*.32,-rh*1.45),False,'starg');collar(f,SM)
         c=H+V(0,ry*1.06,rh*.98);R=frame((0,1,0),nrm(V(0,.42,1)));a(plate(c,R,star_poly(5,3.3,1.45),.7,'starg'),E(c+R@V(0,0,.75),(1.0,1.0,.5),m('g_white'),R))
         for k in(-1,1):
             n=nrm(V(k*.92,.20,.34));o=H+V(0,.35,-.4)+n*V(rh,ry,rh)*1.25   # on the hood itself, turned a little to the front

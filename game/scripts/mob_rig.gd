@@ -147,13 +147,14 @@ func _biped(A:float,B:float,ps:float,tm:float)->void:
 	elif kind=="quadarm":off.y+=cos(ps*2.)*.9*m;add("body",Vector3(0,sw*.05*m,0));add("tail1",Vector3(0,sin(tm*1.7)*.12,0));add("tail2",Vector3(0,sin(tm*1.7-.9)*.2,0))
 	else:off.y+=(cos(ps*2.)*.05-.03)*leg_len*m;rot.z+=sw*.03*m
 	rot.x+=.10*run_w+.04*m;rot.z-=lag.z*.15
-	add("body",Vector3(sin(tm*2.)*.012,-sw*.09*m,0));add("neck",Vector3(sin(tm*1.4)*.03,sin(tm*.9)*.05,0))
+	var l_:=sin(ps-.30)*m;add("body",Vector3(sin(tm*2.)*.012+cos(ps*2.-1.)*.03*m,-l_*.16,cos(ps-.4)*.035*m));add("head",Vector3(cos(ps*2.-2.2)*.035*m,l_*.10,-cos(ps-.8)*.03*m));add("neck",Vector3(sin(tm*1.4)*.03,sin(tm*.9)*.05,0))
 	if kind=="wyvern":
 		var f:=sin(tm*2.2)*.06;add("wingR",Vector3(0,0,f));add("wingL",Vector3(0,0,-f));add("wingR2",Vector3(0,0,f*1.4));add("wingL2",Vector3(0,0,-f*1.4))
 	if kind!="quadarm":
-		add("armR",Vector3(sw*.32*m+sin(tm*2.)*.02,0,-.03));add("armL",Vector3(-sw*.32*m-sin(tm*2.)*.02,0,.03));add("foreR",Vector3(-.10*m,0,0));add("foreL",Vector3(-.10*m,0,0));add("armB",Vector3(sin(tm*2.)*.015+cos(ps*2.)*.03*m,-sw*.03*m,0))
+		add("armR",Vector3(l_*.42+sin(tm*2.)*.02,0,-.03));add("armL",Vector3(-l_*.42-sin(tm*2.)*.02,0,.03));add("foreR",Vector3(-.12*m+minf(l_,0.)*.22,0,0));add("foreL",Vector3(-.12*m-maxf(l_,0.)*.22,0,0));add("armB",Vector3(sin(tm*2.)*.015+cos(ps*2.)*.03*m,-sw*.03*m,0))
 	if talk>.01:add("armR",Vector3(sin(tm*3.1)*.12-.12,0,0)*talk);add("armL",Vector3(sin(tm*2.7+1.)*.10-.10,0,0)*talk)
 	var tb:=sin(tm*34.)*.02*A
+	if slug=="thorn-slinger":_slinger(A,B,ps,tm);_extra(A,B);return
 	match act if act!="" else _last:
 		"melee":
 			add("body",Vector3(-.14*A+.26*B,-.42*A+.42*B+tb,0));add("armR",Vector3(-1.15*A-.35*B,0,-.35*A+.25*B));add("foreR",Vector3(-.45*A+.10*B,0,0));add("armB",Vector3(-.50*A+.22*B,-.25*A+.30*B,0));add("armL",Vector3(.30*A+.35*B,0,0));off.z+=-2.*A+5.5*B;off.y-=1.5*B
@@ -173,6 +174,10 @@ func _biped(A:float,B:float,ps:float,tm:float)->void:
 			add("body",Vector3(.10*(A+B),0,0));add("armR",Vector3(0,0,-.9*(A+B)));add("armL",Vector3(0,0,.7*(A+B)));off.y-=2.*(A+B)
 		"charge":
 			add("body",Vector3(-.10*A+.38*B,0,0));add("armR",Vector3(.4*B,0,0));off.y-=2.*A+1.*B
+		"swipeR","swipeL":   # it stands up tall, reaches far out with one paw and tears it across
+			var s_:=1. if act_()=="swipeR" else -1.;var a1:="armR" if s_>0. else "armL";var a2:="armL" if s_>0. else "armR";var f1:="foreR" if s_>0. else "foreL"
+			off.y+=2.6*A-2.4*B;off.z+=-2.5*A+6.*B;add("body",Vector3(-.24*A+.30*B,(-.55*A+.62*B)*s_+tb,-.10*A*s_+.10*B*s_));add("head",Vector3(-.12*A+.10*B,(.40*A-.38*B)*s_,0));add("jaw",Vector3(.25*A+.35*B,0,0))
+			add(a1,Vector3(-.55*A-.25*B,(-.35*A+.95*B)*s_,(-.75*A+.55*B)*s_));add(f1,Vector3(-.30*A+.25*B,.4*B*s_,-.25*A*s_));add(a2,Vector3(.25*A+.30*B,0,.20*A*s_))
 		"leap":
 			add("body",Vector3(.25*A+.10*B,0,0));add("armR",Vector3(.5*A-1.4*B,0,0));add("armL",Vector3(.5*A-1.4*B,0,0));off.y-=4.*A
 		"guard":
@@ -181,6 +186,14 @@ func _biped(A:float,B:float,ps:float,tm:float)->void:
 		var u:=A*.35-B*.25;add("wingR",Vector3(0,0,-u));add("wingL",Vector3(0,0,u));add("neck",Vector3(-.35*A+.30*B,0,0));add("head",Vector3(.10*A-.25*B,0,0))
 	if kind=="quadarm" and act!="":add("neck",Vector3(-.40*A+.35*B,0,0));add("body",Vector3(-.10*A+.02*B,0,0));add("smallR",Vector3(-.6*A,0,0));add("smallL",Vector3(-.6*A,0,0))
 	_extra(A,B)
+func _slinger(A:float,B:float,ps:float,tm:float)->void:
+	var m:=move_w;var idle:=(1.-m)*(1.-minf(1.,A+B))
+	# waiting: it shifts from foot to foot, looks about and tosses the thorn in its hand. Walking: it creeps, bent low, with quick steps
+	add("body",Vector3(.10*m+sin(tm*2.3)*.025*idle,sin(tm*.9)*.10*idle,sin(tm*1.25)*.05*idle));off.x+=sin(tm*1.25)*.9*idle;off.y+=-1.2*m-absf(sin(ps))*.5*m
+	add("head",Vector3(-.06*m,sin(tm*.65)*.30*idle,sin(tm*1.25+.6)*-.06*idle));var toss:=maxf(0.,sin(tm*2.3));add("foreR",Vector3(-.22*toss*idle,0,.10*toss*idle));add("armL",Vector3(.10*sin(tm*1.7)*idle-.35*m,0,.12*m))
+	var tb:=sin(tm*30.)*.02*A
+	add("body",Vector3(-.26*A+.40*B,-.62*A+.58*B+tb,-.08*A));add("head",Vector3(.16*A-.22*B,.52*A-.46*B,0))
+	add("armR",Vector3(-.85*A+.95*B,-.20*A+.30*B,-.45*A+.35*B));add("foreR",Vector3(-.70*A+.75*B,0,-.15*A));add("armL",Vector3(-.95*A+.70*B,0,.20*A));off.z+=-3.6*A+5.2*B;off.y-=1.4*A+2.2*B
 # --- four legs
 func _quad(A:float,B:float,ps:float,tm:float)->void:
 	var m:=move_w;var g_:=run_w
@@ -215,7 +228,9 @@ func _hop(A:float,B:float,ps:float,tm:float)->void:
 	_extra(A,B)
 func _spider(A:float,B:float,ps:float,tm:float)->void:
 	off.y+=sin(tm*2.)*.6+cos(ps*4.)*.4*move_w;rot.z+=sin(ps*2.)*.02*move_w;add("body",Vector3(sin(tm*2.)*.015,0,0))
-	add("armR",Vector3(sin(tm*3.)*.08-.8*A+.4*B,0,0));add("armL",Vector3(-sin(tm*3.)*.08-.8*A+.4*B,0,0))
+	if has("foreR"):   # both hands hold the same thread, so they move together: up over the head and forward
+		var q_:=sin(tm*2.2)*.05;add("armR",Vector3(q_-.55*A+.30*B,.10*A,-.12*A));add("armL",Vector3(q_-.55*A+.30*B,-.10*A,.12*A));add("foreR",Vector3(q_*.6-.45*A+.25*B,0,0));add("foreL",Vector3(q_*.6-.45*A+.25*B,0,0))
+	else:add("armR",Vector3(sin(tm*3.)*.08-.8*A+.4*B,0,0));add("armL",Vector3(-sin(tm*3.)*.08-.8*A+.4*B,0,0))
 	match act if act!="" else _last:
 		"cast","shoot","throw","roar":rot.x+=-.24*A+.10*B;off.y+=2.*A;add("head",Vector3(-.15*A+.15*B,0,0))
 		"slam","leap","stomp":rot.x+=-.16*A+.10*B;off.y+=-5.*A+0.*B
@@ -260,6 +275,7 @@ func _extra(A:float,B:float)->void:
 		var u:=(at-tw)/ts;lift=4.*u*(1.-u)*leap_h;rot.x+=(u-.5)*.55*(1. if kind!="hop" else .5)
 	elif kind!="hop":lift=0.
 var _last:="melee"
+func act_()->String:return act if act!="" else _last
 var leap_h:=34.
 func ease_(u:float)->float:return u
 func _solve(dt:float,sp:float,lv:Vector3,duty:float,cyc:float,dn:float)->void:

@@ -15,7 +15,8 @@ func apply()->void:
 		if full!=(w.mode==Window.MODE_FULLSCREEN):w.mode=Window.MODE_FULLSCREEN if full else Window.MODE_WINDOWED
 		var o:=FileAccess.open("user://options.json",FileAccess.WRITE)
 		if o:o.store_string(JSON.stringify(opt))
-	G.stage.pixels=opt.get("pixels",false);opt.erase("curve");opt.erase("grit");Fx.clear=opt.get("clear",false);G.stage.gfx=clampi(int(opt.get("gfx",2)),0,2);Engine.max_fps=[0,30,60,120][clampi(int(opt.get("fps",0)),0,3)] if not args.has("test") else 0;G.stage.view_to=clampf(float(opt.get("view",Stage.VIEW)),Stage.NEAR,Stage.FAR);G.stage.calm=.25 if opt.get("calm",false) else 1.;G.set_warn=1.4 if opt.get("slowwarn",false) else 1.;G.audio.volumes(opt.get("music",.6),opt.get("sound",.8))
+	G.stage.pixels=opt.get("pixels",false);opt.erase("curve");opt.erase("grit");Fx.clear=opt.get("clear",false);G.stage.gfx=clampi(int(opt.get("gfx",2)),0,2);G.stage.aa=clampi(int(opt.get("aa",1)),0,2);Engine.max_fps=[0,30,60,120,240][clampi(int(opt.get("fps",0)),0,4)] if not args.has("test") else 0;G.stage.view_to=clampf(float(opt.get("view",Stage.VIEW)),Stage.NEAR,Stage.FAR);G.stage.calm=.25 if opt.get("calm",false) else 1.;G.set_warn=1.4 if opt.get("slowwarn",false) else 1.;G.audio.volumes(opt.get("music",.6),opt.get("sound",.8))
+	if args.has("test"):G.stage.gfx=int(args.get("gfx",1));G.stage.aa=int(args.get("aa",0))   # test pictures are drawn without a graphics card
 	if G.in_game:G.player.refresh()
 func to_title()->void:
 	if G.in_game:G.save()
@@ -32,6 +33,7 @@ func _enter_game(new_:bool)->void:
 	else:
 		var m:String=G.S.map
 		if m.begins_with("d") and m.length()==2 or not FileAccess.file_exists("res://data/maps/%s.json"%m):var r:Dictionary=G.S.safe if not G.S.safe.is_empty() else {"map":"in_heal","spot":"in"};G.enter(r.map,r.spot)
+		elif m=="in_home" and not G.home_open():G.enter("starbrook","plaza")
 		else:G.enter(m,"",Vector3(G.S.pos[0],0,G.S.pos[1]) if G.S.pos.size()==2 else Vector3.INF)
 	await get_tree().process_frame;G.busy=false;G.changing=false;G.quest.arrived();await G.open_eyes(.5)
 	if not new_ and G.max_dash()>int(G.S.flags.get("dash_seen",2)):G.dash_won()

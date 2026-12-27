@@ -31,7 +31,7 @@ func info(a:Dictionary)->Dictionary:
 	if d.has("rush") and hp<maxhp*.5:m*=1.+d.rush
 	if rise_>0.:m*=1.+rise_
 	if a.has("marked") and G.player.marked>0.:m*=a.marked;G.player.marked=0.
-	return {"d":dmgv,"c":d.c,"m":m,"p":a.get("p",0.),"big":a.get("p",0.)>0. or m>=1.9,"src":self,"fx":a.get("fx",""),"holdt":a.get("holdt",0.),"pin":a.get("pin",0.),"boss":d.get("boss",false),"mini":d.get("mini",false)}
+	return {"d":dmgv,"c":d.c,"m":m,"p":a.get("p",0.),"big":a.get("p",0.)>0. or m>=1.9,"src":self,"fx":a.get("fx",""),"holdt":a.get("holdt",0.),"pin":a.get("pin",0.),"boss":d.get("boss",false),"mini":d.get("mini",false),"kind":"beam" if a.get("k","") in["beam","line"] else a.get("kind",""),"ill":a.get("ill",[])}
 func target()->Node3D:
 	if is_instance_valid(tgt) and tgt.has_method("take"):return tgt
 	return G.player
@@ -126,7 +126,12 @@ func start(a:Dictionary)->void:
 	var I:=info(a);var R:float=a.get("rad",2.)
 	match a.k:
 		"arc":
-			for i in int(a.get("n",1)):cur_h.append(Haz.new({"k":"cone","w":w+i*float(a.get("gap",.3)),"rad":R,"ang":a.ang,"pos":position,"dir":dir,"src":self,"stick":true,"info":I,"sound":"swing"}))
+			atk.sd=1. if atk_n%2==0 else -1.
+			for i in int(a.get("n",1)):
+				var o:={"k":"cone","w":w+i*float(a.get("gap",.3)),"rad":R,"ang":a.ang,"pos":position,"dir":dir,"src":self,"stick":true,"info":I,"sound":"swing"}
+				if a.has("claws"):o.claws=float(atk.sd)*(1. if i%2==0 else -1.);o.dir=dir.rotated(Vector3.UP,-o.claws*deg_to_rad(float(a.claws)))
+				cur_h.append(Haz.new(o))
+			if a.has("claws"):rig.strike("swipeR" if atk.sd>0. else "swipeL",w,float(a.h),float(a.gap)*.6)
 		"circ":
 			var pos:=position
 			match a.get("at","you"):
@@ -138,9 +143,13 @@ func start(a:Dictionary)->void:
 				if a.at=="track":o.track=p
 				if a.get("star",false):o.fall="fallstar"
 				if i>0 and a.at!="track":o.pos=pos+Vector3(randf_range(-2.4,2.4),0,randf_range(-2.4,2.4))
+				if a.has("jump"):_zap(o,true)
 				cur_h.append(Haz.new(o))
 			if a.has("pull"):G.player.pull(self,w,float(a.pull))
 			if a.has("pull"):cur_h.append(Haz.new({"k":"circ","w":w,"rad":R,"pos":pos,"src":self,"stick":true,"info":{},"drag":true}))
+		"bolt":if a.get("gaps",false):
+			var n:int=a.n;var c_:=range(1,n-1).filter(func(i):return i not in gap_);c_.shuffle();gap_=c_.slice(0,1 if randf()<.5 else 2);fan_=[]
+			for i in n:if i not in gap_:var h:=Haz.new({"k":"line","w":w,"len":7.5,"wid":.34,"pos":position,"dir":fan(dir,i),"src":self,"stick":true,"info":{"none":true},"look":["none",""],"quiet":true});fan_.append([h,i]);cur_h.append(h)
 		"line":cur_h.append(Haz.new({"k":"line","w":w,"len":a.len,"wid":a.wid,"pos":position,"dir":dir,"src":self,"info":I,"sound":"beam"}))
 		"charge":cur_h.append(Haz.new({"k":"line","w":w,"len":a.len,"wid":a.wid,"pos":position,"dir":dir,"src":self,"info":I.merged({"m":0.,"p":0.,"none":true},true),"go":true}))
 		"leap":
@@ -156,16 +165,23 @@ func start(a:Dictionary)->void:
 		"vanish":hidden_=w;G.fx.puff(position,16,Color("6a5a90"))
 		"collapse":atk.hits=0;G.ui.pop(self,"Hit it 3 times!");cur_h.append(Haz.new({"k":"circ","w":w,"rad":16.,"pos":position,"src":self,"stick":true,"info":I,"grow":true,"sound":"boom","shake":.15,"col":"b45aff"}))
 		"siphon":pass
+var gap_:=[];var fan_:=[]
+func fan(dir:Vector3,i:int)->Vector3:return dir.rotated(Vector3.UP,0. if int(atk.n)==1 else deg_to_rad(lerpf(-atk.spread*.5,atk.spread*.5,i/float(int(atk.n)-1))))
 func _act(dt:float,p:Node3D,to:Vector3,dist:float)->void:
 	var w:float=atk.ww;var h:float=atk.get("h",.15);vel=Vector3.ZERO
 	match atk.k:
 		"bolt":
-			if t<w*(.8 if dist>5.5 else .45):var q:=aim(p,.12 if dist>5.5 else 0.);yaw=atan2(q.x,q.z);atk.dir=q
+			if t<w*(.8 if dist>5.5 else .45):var q:=aim(p,.12 if dist>5.5 else 0.);yaw=atan2(q.x,q.z);atk.dir=q;for f in fan_:f[0].o.dir=fan(q,f[1])
 			if t>=w and atk.done==0:
 				atk.done=1;G.audio.play("shot",-7.,randf_range(.9,1.1));var n:int=atk.n;var I:=info(atk);var vol:=[]
 				if n>1 and d.has("mech"):I.m=1.
 				for i in n:
-					var a:float=0. if n==1 else deg_to_rad(lerpf(-atk.spread*.5,atk.spread*.5,i/float(n-1)));var dir:Vector3=Vector3(atk.dir).rotated(Vector3.UP,a);G.fx.shoot({"pos":position+Vector3(0,.9,0)+dir*rad,"dir":dir,"spd":atk.spd*(.85 if d.has("mech") else 1.),"sz":atk.sz,"col":atk.col,"prop":atk.get("prop",""),"life":12.,"foe":true,"info":I,"src":self,"vol":vol})
+					if atk.get("gaps",false) and i in gap_:continue
+					var dir:=fan(atk.dir,i);var o:={"pos":position+Vector3(0,.9,0)+dir*rad,"dir":dir,"spd":atk.spd*(.85 if d.has("mech") else 1.),"sz":atk.sz,"col":atk.col,"prop":atk.get("prop",""),"life":12.,"foe":true,"info":I,"src":self,"vol":vol}
+					if atk.has("bend"):o.merge({"home":true,"tgt":p,"bend":deg_to_rad(float(atk.bend)),"trail":true})
+					if atk.has("patch") and self is Boss:   # it comes down a little behind you, and the ground there stays bad for a while
+						var me:=self;var k:String=atk.patch;o.life=clampf(position.distance_to(p.position)-rad+randf_range(.6,2.4),3.,12.);o.lands=true;o.end=func(s):if is_instance_valid(me) and me.alive():me.patch(s.p,k)
+					G.fx.shoot(o)
 				if atk.has("twice"):get_tree().create_timer(.22,false).timeout.connect(func():if alive():var q:=aim(p);G.fx.shoot({"pos":position+Vector3(0,.9,0),"dir":q,"spd":atk.get("spd",8.),"sz":.3,"col":atk.get("col","b8f070"),"life":12.,"foe":true,"info":I,"src":self}))
 		"charge":
 			if t>=w and t<w+h:
@@ -181,7 +197,9 @@ func _act(dt:float,p:Node3D,to:Vector3,dist:float)->void:
 			elif t<w*.75:pass
 		"leap":
 			if t>=w and t<w+h:var u:=(t-w)/h;var q:Vector3=Vector3(atk.from).lerp(atk.to,u);position=Vector3(q.x,position.y,q.z)
-			elif t>=w+h and atk.done==0:atk.done=1;position=Vector3(atk.to.x,position.y,atk.to.z)
+			elif t>=w+h and atk.done==0:
+				atk.done=1;position=Vector3(atk.to.x,position.y,atk.to.z)
+				if atk.has("after") and self is Boss:_landed(atk.after)
 		"vanish":
 			if t>=w-.55 and atk.done==0:
 				atk.done=1;var b:Vector3=p.position-Vector3(sin(G.player.yaw),0,cos(G.player.yaw))*1.7;position=G.world.slide(p.position,Vector2(b.x-p.position.x,b.z-p.position.z),rad*.7);hidden_=.3;var q:=aim(p);yaw=atan2(q.x,q.z);atk.dir=q;G.audio.play("bigwarn",-4.);cur_h.append(Haz.new({"k":"cone","w":.5,"rad":atk.rad,"ang":atk.ang,"pos":position,"dir":q,"src":self,"stick":true,"info":info(atk),"sound":"swing"}));rig.strike("melee",.5,.14,.6)
@@ -193,12 +211,21 @@ func _act(dt:float,p:Node3D,to:Vector3,dist:float)->void:
 				if dist>float(atk.brk):t=w+h
 				elif k>atk.done:atk.done=k;var hit_:=str(p.take(info(atk),position));if hit_=="hit" and p==G.player:G.ui.sc.more.first("leeched")
 		"arc":
-			if atk.get("n",1)>1 and t>w+.1 and atk.done==0:atk.done=1;rig.strike(atk.s,float(atk.gap)*.7,.12,.4)
+			if atk.get("n",1)>1 and t>w+.1 and atk.done==0:atk.done=1;rig.strike(atk.s if not atk.has("claws") else "swipeL" if atk.sd>0. else "swipeR",float(atk.gap)*.7,.12,.4)
 	if t>=w+h+(float(atk.get("n",1))-1.)*float(atk.get("gap",0.)):
 		rig.hold=false;st="rest";t=0.;first=false;var rate:float=2.5 if d.has("mech") else 1.6 if d.u else 2.;cd=maxf(.15 if not d.has("mech") else .55,rate-w-h-float(atk.get("r",.5)))
 		if d.has("mech") and atk.k in["charge","leap"]:atk.r=1.3;cd=.45   # out of breath: your turn
 		if d.has("regrow") and hp>0.:heal(maxhp*d.regrow)
 		if d.has("rising"):rise_=minf(.3,rise_+d.rising)
+func _zap(o:Dictionary,again:bool)->void:   ## lightning strikes the spot, and then it jumps to a second one
+	var me:=self;o.col="b8a0ff";o.look=["zap","c8b0ff"];o.sound="element"
+	if again:o.land=func():
+		if not is_instance_valid(me) or not me.alive():return
+		var at:Vector3=o.pos;var P:=G.player;var v:=P.position+P.vel*.35-at;v.y=0;var q=G.world.slide(at,Vector2(v.x,v.z).limit_length(5.),.4);var o2:={"k":"circ","w":.8*float(me.kw if me is Boss else 1.),"rad":float(o.rad)*.8,"pos":Vector3(q.x,0,q.z),"src":me,"info":o.info.merged({"m":float(o.info.m)*.6},true),"shake":.05,"from":at};me._zap(o2,false);o2.land=func():G.fx.bolt(at+Vector3(0,.4,0),o2.pos+Vector3(0,.4,0),Color("c8b0ff"));Haz.new(o2)
+func _landed(k:String)->void:   ## what stays where a boss comes down
+	var me:=self as Boss;var at:=Vector3(position.x,0,position.z);var o:=1. if k=="ice" else 0.
+	if k=="fire":Haz.new({"k":"ring","r0":2.9,"w":.55*me.kw,"rad":4.7,"pos":at,"src":self,"info":info(atk).merged({"m":.6,"ill":["fire",2.5,.04]},true),"sound":"whoosh","col":"ff7a28","look":["flame","ff7a28"]})
+	for i in 3+int(o):var a:=TAU*(i+randf()*.4)/(3.+o);me.patch(at+Vector3(cos(a),0,sin(a))*2.1,k,1.25,3.5 if k=="fire" else 5.)
 func heal(v:float)->void:
 	if burn.any(func(b):return b.k=="poison"):return
 	if hp<maxhp:hp=minf(maxhp,hp+v);G.ui.num(self,"+%d"%int(v),Color("8fe08a"));G.fx.rise(position,5,Color("a0f0a0"),rad)
@@ -251,6 +278,9 @@ func beaten()->void:
 		reborn=true;hp=maxhp*d.rebirth;_drop();stun=1.2;G.fx.rise(position,40,Color("ffb040"),1.);G.audio.play("heal");return
 	_drop();hp=0.;st="down";t=0.;rig.want_down=true;rig.vel=Vector3.ZERO;vel=Vector3.ZERO;G.audio.play("down",-4.,randf_range(.9,1.1))
 	G.foe_beaten(self)
+	if DB.RARE.has(slug) and not G.S.rare.has(slug) and not has_meta("copy") and not G.quest.night2.arena_now() and not G.S.night:
+		var own:=false;for i in G.ui.sc.all_gear()+G.S.gear.values().reduce(func(a,g):return a+g.get("wear",{}).values()+g.get("weapons",[]),[])+G.S.get("closet",[]):if i and i.get("uq","")==slug:own=true
+		if not own:G.Pick.drop({"kind":"rare","id":slug},position)
 	if cb.is_valid():cb.call(self)
 func _fade(dt:float)->void:
 	rig.tick(dt)

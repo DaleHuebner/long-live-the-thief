@@ -1,10 +1,13 @@
 class_name Player extends Node3D
+const Powers:=preload("res://scripts/powers.gd")
 ## You: walking, dodging, blocking, fighting.
 const STEP:=1.4
 var rig:HeroRig
 var hp:=1000.;var maxhp:=1000.;var rad:=.38
 var vel:=Vector3.ZERO;var yaw:=0.;var aim:=Vector3(0,0,1)
-var blocking:=false;var block_cd:=0.
+var blocking:=false;var pw:={}   ## what the powers of your set remember, see powers.gd
+var sick:={}   ## what a boss put on you: "poison" and "fire" hurt, "ice" slows. kind: [seconds, damage a second, until the next number]
+var catch_t:=-9.;var shove_t:=-9.
 var dash_n:=2;var dash_end:=-9.;var mud:=0.;var web:=0;var web_t:=0.;var dash_cd:=0.;var dash_t:=0.;var dash_len:=.36;var dash_dir:=Vector3.ZERO;var dash_far:=3.*STEP
 var spec_cd:=0.;var helping:=0.;var since_d:=9.;var cloak:=false;var flask:=3;var drink:=0.
 var atk:="";var atk_t:=0.;var atk_len:=1.;var atk_hit:=false;var combo:=0;var combo_t:=0.;var buf:=0.;var is_spec:=false;var spec_k:=""
@@ -66,12 +69,13 @@ func _show_all()->void:   ## no dash leaves you unseen
 func face(d:Vector3)->void:
 	if d.length()>.01:yaw=atan2(d.x,d.z);aim=Vector3(d.x,0,d.z).normalized()
 func tick(dt:float)->void:
-	fight_t+=dt;combo_t-=dt;tipsy-=dt;buf-=dt;helping-=dt;since_d+=dt;block_cd=maxf(0.,block_cd-dt);spec_cd=maxf(0.,spec_cd-dt);quick-=dt;grudge-=dt;timing-=dt;marked-=dt;held_safe-=dt;ghost-=dt
+	fight_t+=dt;combo_t-=dt;tipsy-=dt;buf-=dt;helping-=dt;since_d+=dt;spec_cd=maxf(0.,spec_cd-dt);quick-=dt;grudge-=dt;timing-=dt;marked-=dt;held_safe-=dt;ghost-=dt
 	if dash_n<G.max_dash():
 		dash_cd-=dt
 		if dash_cd<=0.:dash_n+=1;dash_cd=G.dash_back()
 	if ko:down_t+=dt;rig.want_kneel=true;rig.vel=Vector3.ZERO;rig.tick(dt);return
 	var free:bool=not G.busy and not locked;var mv:=Vector3.ZERO;var I:=G.input
+	Powers.tick(self,dt);_sick(dt)
 	if free:mv=I.move();
 	if web>0:mv=Vector3.ZERO;_web(dt,free)
 	if auto_on:
@@ -88,15 +92,21 @@ func tick(dt:float)->void:
 	if free:
 		if not auto_on:_aim(I,dt)
 		var th:bool=wd.th or W.has("boss")
-		blocking=I.held("block") and not th and G.has_shield() and atk=="" and dash_t<=0. and not carry
+		var was:=blocking;blocking=I.held("block") and not th and G.has_shield() and dash_t<=dash_len*.5 and not carry and web<=0 and hold_t<=0.   # up at once, and up for as long as you hold it
+		if blocking:
+			if atk!="" or job:atk="";job=null;rig.stop()
+			buf=0.
+			if not aims:   # toward whoever is close
+				var e:=G.nearest(position,7.);if e:var q:=e.position-position;q.y=0;aim=q.normalized()
+			if not was:G.audio.play("equip",-14.,1.3)
 		if I.hit("dash"):_dash(mv)
 		if I.held("attack") or I.hit("attack"):buf=.16
-		if I.hit("special"):_special()
+		if I.hit("special") and not blocking:_special()
 		if I.hit("flask"):_flask()
 		if tool!="" and (blocking or dash_t>0. or drink>0.):_tool("")
 		if buf>0. and atk=="" and dash_t<=0. and drink<=0. and not blocking and not carry:_attack()
 	else:blocking=false;aims=false
-	rig.want_block=blocking and block_cd<=0.;if blocking:spd*=.42
+	rig.want_block=blocking;if blocking:spd*=.42
 	if atk!="" and not (W.w in["knucks","sling0"]):spd*=.5
 	if drink>0.:
 		drink-=dt;if not G.has_perk("qsip"):mv*=.35
@@ -124,7 +134,7 @@ func tick(dt:float)->void:
 		twin-=dt
 		if twin<=0. and Ak.on() and not ko and dash_t<=0.:Ak.fire(self,aim)
 	_veil(dt);_shine(dt);rig.tick(dt)
-	if fight_t>4. and hp<maxhp and not G.no_heal:hp=minf(maxhp,hp+maxhp/(30. if G.has_perk("catch") else 60.)*(1.+en("rest"))*dt)
+	if fight_t>4. and hp<maxhp and not G.no_heal and not sick.has("poison"):hp=minf(maxhp,hp+maxhp/(30. if G.has_perk("catch") else 60.)*(1.+en("rest"))*dt)
 	if carry and not is_instance_valid(carry):carry=null
 	if carry:
 		if rig.act!="free_carry":rig.play("free_carry",1.,true)
@@ -143,7 +153,9 @@ func _web(dt:float,free:bool)->void:
 	web_t+=dt;for i in wraps.size():wraps[i].rotation.y+=dt*sin(web_t*9.+i)*.6
 	if not free:return
 	if web_t>.08 and (G.input.hit("attack") or G.input.hit("dash")) or web_t>.38 and G.input.held("attack"):
-		web_t=0.;web-=1;var w=wraps.pop_back();if is_instance_valid(w):w.queue_free()
+		web_t=0.
+		for _k in (2 if Powers.three(self,3) else 1):
+			web-=1;var w=wraps.pop_back() if not wraps.is_empty() else null;if is_instance_valid(w):w.queue_free()
 		G.audio.play("cut",0.,1.+.08*wraps.size());G.fx.spark(position+Vector3(0,.8,0),12,Color("e8f4ff"),3.2);G.stage.shake=maxf(G.stage.shake,.03);buf=0.
 		if web<=0:G.ui.pop(self,"Free!");ghost=maxf(ghost,.25)
 		else:G.ui.pop(self,str(web))
@@ -173,14 +185,17 @@ func bend_aim(dir:Vector3,rng:float)->Vector3:
 			var q:Vector3=e.position-position;q.y=0;var l:=q.length()
 			if l<rng+1. and l>.3:var a:=dir.angle_to(q);var w:float=e.rad/l;if a-w*.5<b:b=maxf(0.,a-w*.5);o=q.normalized()
 	return o
+func reach_to()->float:   ## how far ahead of you the crosshair stands
+	var W:=G.weapon();return 7. if W.w=="ak" else clampf(float(DB.wp(W.w).r)*STEP*(1.+mods.get("reach",0.)),2.2,7.5)
 func walk_speed()->float:
 	var s=4.*STEP*(1.+mods.run*(1. if fight_t>4. else 0.))
 	if fight_t>4. and mods.legs>0.:s*=1.1
+	if sick.has("ice"):s*=.84 if Powers.three(self,2) else .70
 	return s*(1.+(en("march") if fight_t>4. else en("wind_"))+(en("away") if since_d<2.4 else 0.))
 func speed()->float:
 	var W:=G.weapon();var v:float=DB.wp(W.w).v
 	if W.has("boss"):v=1.15 if W.c=="melee" else 1.
-	return v*(1.1 if quick>0. else 1.)*(1.+(.03 if G.has_perk("hands") else 0.)+en("nimble"))
+	return v*(1.05 if quick>0. else 1.)*(1.+(.03 if G.has_perk("hands") else 0.)+en("nimble")+(.05 if Powers.rare(self,"loom-mother") else 0.))
 func _attack()->void:
 	if G.nearest(position,6.)==null:   # nobody to fight: a tree or a rock right in front is what you mean
 		for t in G.things:
@@ -230,14 +245,14 @@ func _run_attack(dt:float,W:Dictionary,wd:Dictionary)->void:
 func tip()->Vector3:return rig.hand_tip()
 func _hit(W:Dictionary,wd:Dictionary)->void:
 	if W.w=="ak":Ak.fire(self,aim);twin=atk_len*.5 if Ak.fast() else -1.;return
-	var dir:=aim;var rng:float=float(wd.r)*STEP*(1.+mods.reach)
+	var dir:=aim;var rng:float=float(wd.r)*STEP*(1.+mods.reach);var pm:=Powers.swing(self,W,wd,dir)
 	if wd.c=="melee":
 		G.audio.play("swing",-7.,randf_range(.92,1.08));if boss_weapon():G.fx.slash(position+dir*.3,atan2(dir.x,dir.z),rng+.9,float(wd.arc)*.9+30.,Color(AURA.melee[0]),Color(AURA.melee[1]).lightened(.5),.34,true,.8)
 		var L:=_in_arc(dir,rng,float(wd.arc));var most:=2 if W.w in["sword","scythe"] else 1
 		for e in L.slice(0,most):strike(e,1.)
 		G.hit_things(position,dir,rng,float(wd.arc));return
-	G.audio.play("shot" if wd.c=="ranged" else "cast",-7.,randf_range(.92,1.08));_shoot(W,wd,dir,1.)
-const SHOT:={"sling0":{"prop":"p_nugget","spd":15.,"sz":.22,"spin":12.},"blowgun":{"prop":"p_dart","spd":18.,"sz":.18},"slingshot":{"prop":"p_stone","spd":15.,"sz":.22,"spin":12.},"bow":{"prop":"p_arrow","spd":19.,"sz":.22},"crossbow":{"prop":"p_bolt","spd":21.,"sz":.24},"wand":{"spd":11.,"sz":.26,"home":true},"gloves":{"spd":13.,"sz":.24},"tome":{"spd":11.,"sz":.32,"area":1.5},"staff":{"spd":14.,"sz":.30,"pierce":1}}
+	G.audio.play("shot" if wd.c=="ranged" else "cast",-7.,randf_range(.92,1.08));_shoot(W,wd,dir,pm)
+const SHOT:={"sling0":{"prop":"p_nugget","spd":15.,"sz":.22,"spin":12.},"blowgun":{"prop":"p_dart","spd":18.,"sz":.18},"slingshot":{"prop":"p_stone","spd":15.,"sz":.22,"spin":12.},"bow":{"prop":"p_arrow","spd":19.,"sz":.22},"crossbow":{"prop":"p_bolt","spd":21.,"sz":.24},"wand":{"spd":11.,"sz":.26,"home":true},"gloves":{"spd":13.,"sz":.24},"tome":{"spd":11.,"sz":.32,"area":1.5,"home":true,"turn":1.1},"staff":{"spd":14.,"sz":.30,"pierce":1}}
 func _shoot(W:Dictionary,wd:Dictionary,dir:Vector3,m:float,o:={})->Dictionary:
 	var s:Dictionary=SHOT[W.w].duplicate();s.pos=position+Vector3(0,.95,0)+dir*.55;s.dir=dir;s.life=6.*STEP*(1.+mods.reach);s.col=G.glow_hex();s.shape=int(Fx.MINE.get(W.w,0));s.merge(o,true);var from:=position
 	if W.has("boss"):s.prop="";s.shape=Fx.MINE["boss_"+wd.c];s.stars=true;s.col=AURA[wd.c][1 if wd.c=="ranged" else 0];s.sz=maxf(s.sz,.34)*(1. if not o.has("spec") else 1.25)
@@ -260,16 +275,13 @@ func around(r:float)->Array:return G.enemies.filter(func(e):return e.alive() and
 func en(k:String)->float:return mods.en.get(k,0.) if mods.has("en") else 0.   ## how much of an enchantment you wear
 func strike(e:Enemy,m:float,o:={})->float:
 	if not is_instance_valid(e) or not e.alive():return 0.
-	var W:=G.weapon();var wd:Dictionary=DB.wp(W.w);var spec:bool=o.get("spec",false);var bossy:=e.d.has("mech");var from:Vector3=o.get("from",position);fight()
+	var W:=G.weapon();var wd:Dictionary=DB.wp(W.w);var spec:bool=o.get("spec",false);var bossy:=e.d.has("mech");var from:Vector3=o.get("from",position);fight();var extra:bool=o.get("extra",false)
 	var def:float=DB.BDEF[int(e.d.a)] if bossy else e.df[DB.tri(e.d.c,wd.c)]
 	if bossy and e.has_meta("def"):def=e.get_meta("def")
-	var v:=DB.dmg(DB.idmg(W),def)*m;var ex:=0.;nhit+=1;hits25+=1
+	var v:=DB.dmg(DB.idmg(W),def)*m;var ex:=0.;if not extra:nhit+=1;hits25+=1
 	if W.w=="dagger" and Vector3(sin(e.yaw),0,cos(e.yaw)).dot((from-e.position).normalized())<-.2:v*=1.1
-	# full set buff, no shield weapon
-	if G.full_set()==G.S.cls and not G.set_off:
-		if G.S.cls=="melee" and hitback:hitback=false;v*=1.25;G.fx.spark(e.position+Vector3(0,1,0),6,Color("ffd070"),3.)
-		if G.S.cls=="magic" and nhit%5==0:v*=1.5
-		if wd.th or W.has("boss"):v*=1.05
+	v*=Powers.strike(self,e,o)
+	if (wd.th or W.has("boss")) and G.full_set()==G.S.cls and not G.set_off:v*=1.05   # a full set makes up for the missing shield
 	# small extras, together at most 10%
 	ex+=en("bite")
 	var one:=0.   # what makes a single hit stronger counts on its own
@@ -277,7 +289,7 @@ func strike(e:Enemy,m:float,o:={})->float:
 	if e.hp<e.maxhp*.25 and G.has_perk("last"):one+=.10
 	if e.hp>e.maxhp*.75:one+=en("start")
 	if e.hp<e.maxhp*.25:one+=en("close")
-	if hits25%10==0:one+=en("charm");if en("chill")>0.:e.slow=maxf(e.slow,en("chill"))
+	if hits25%10==0 and not extra:one+=en("charm");if en("chill")>0.:e.slow=maxf(e.slow,en("chill"))
 	if spec:one+=en("showy")
 	if e.d.has("mech") or e.d.u:ex+=en("game")
 	if hp<maxhp*.5:ex+=en("brave")
@@ -298,7 +310,7 @@ func strike(e:Enemy,m:float,o:={})->float:
 		ex+=.01*streak
 	v*=G.boost
 	v*=1.+minf(ex,.10)+minf(one,.40)
-	if mods.parts.has("tooth") and hits25%25==0:v*=2.
+	if mods.parts.has("tooth") and hits25%25==0 and not extra:v*=2.
 	if haze:haze=false;v*=.75
 	if curse>0:curse-=1;v*=.70;if curse==0:G.ui.pop(self,"The curse breaks.")
 	if spec:
@@ -313,10 +325,11 @@ func strike(e:Enemy,m:float,o:={})->float:
 	if W.w=="gloves":dash_cd-=.12
 	# element
 	if G.S.elem!="" and e.alive():
-		G.element(e,DB.dmg(DB.idmg(W),def)*.1*(m if spec else minf(1.,m))*(1.+en("quick"))*(.5 if bossy else 1.))
+		if not extra:G.element(e,DB.dmg(DB.idmg(W),def)*.1*(m if spec else minf(1.,m))*(1.+en("quick"))*(.5 if bossy else 1.))
+	Powers.after(self,e,m,o)
 	return dealt
 func _spec_hit(W:Dictionary,wd:Dictionary)->void:
-	var M:=2.*float(wd.v);_sweep(W)
+	var M:=2.*float(wd.v);_sweep(W);Powers.special(self,aim)
 	if W.has("boss"):M=2.
 	var o:={"spec":true};var dir:=aim;G.stage.shake=.04
 	match spec_k:
@@ -384,6 +397,8 @@ func _dash(mv:Vector3)->void:
 	dash_n-=1;dash_end=G.now+.5;if dash_n==0:G.S.flags.erase("dash_new")
 	if dash_cd<=0. or dash_n==G.max_dash()-1:dash_cd=G.dash_back()
 	atk="";rig.stop();dash_dir=mv.normalized() if mv.length()>.1 else Vector3(sin(yaw),0,cos(yaw));since_d=0.;cloak=en("cloak")>0.;dash_far=3.*STEP*(1.+en("slip"))*(maxf(1.,G.walk_x()*.6) if fight_t>4. else 1.);yaw=atan2(dash_dir.x,dash_dir.z);var c:String=G.S.cls;dash_len=.38 if c=="melee" else .38 if c=="ranged" else .26;dash_t=dash_len;dash_end=G.now+dash_len;rig.dash({"melee":"roll","ranged":"roll","magic":"blink"}[c],dash_len*(1.22 if c!="magic" else 1.));G.audio.play({"melee":"roll","ranged":"puff","magic":"blink"}[c],-6.);fast_shot=true;once["seen"]=false
+	if sick.has("fire"):sick.erase("fire");G.ui.pop(self,"Put out!");G.fx.puff(position,8,Color("c8c0b8"))
+	Powers.dash(self)
 	if c=="melee":G.fx.puff(position,5,Color("e8dcc0"))
 	else:
 		veil=0.;veil_k=c;veil_n=0
@@ -414,11 +429,12 @@ func _veil(dt:float)->void:
 	rig.param("gone",veil_g)
 func _flask()->void:
 	if flask<=0 or drink>0. or hp>=maxhp:return
+	if sick.has("poison"):G.ui.pop(self,"Not while poisoned");G.audio.play("no",-8.);return
 	flask-=1;drink=.7*(1.-en("steady"));helping=5.+drink
 	if G.has_perk("booze"):tipsy=6.
 	rig.play("free_drink",drink);atk="";G.audio.play("drink");heal(maxhp*G.sip()*(1.+en("kind")))
 func heal(v:float,show:=true)->void:
-	if ko:return
+	if ko or sick.has("poison"):return
 	hp=minf(maxhp,hp+v)
 	if show:G.ui.num(self,"+%d"%int(v),Color("9af09a"));G.fx.rise(position,14,Color("a8f8a8"),.5,1.6)
 func fight()->void:
@@ -431,7 +447,23 @@ func pull(src:Node3D,t:float,v:float)->void:
 	pull_src=src;pull_t=t-(1. if G.has_perk("slippery") else 0.)-en("loose");pull_v=v;held_safe=t+5.
 func hold(t:float)->void:
 	if held_safe>0. or ghost>0.:return
+	if Powers.three(self,1):t*=.75
 	hold_t=maxf(.3,t-(1. if G.has_perk("slippery") else 0.)-en("loose"));held_safe=hold_t+5.;vel=Vector3.ZERO;atk="";rig.stop()
+## poison and fire of a boss: seconds, and how much of your health it takes in all. Ice only slows
+func afflict(k:String,t:float,share:=0.)->void:
+	if ko or G.busy or ghost>0. or dash_t>dash_len*.5:return
+	if k=="poison" and Powers.three(self,1):t*=.75
+	var old:Array=sick.get(k,[0.,0.,0.]);if old[0]<=0.:G.ui.pop(self,{"poison":"Poisoned","fire":"On fire! Dodge to put it out","ice":"Slowed by ice"}[k])
+	sick[k]=[maxf(old[0],t),maxhp*share/maxf(t,.1),old[2]]
+func _sick(dt:float)->void:
+	for k in sick.keys():
+		var q:Array=sick[k];q[0]-=dt
+		if q[0]<=0. or ko:sick.erase(k);continue
+		if randf()<dt*(16. if k=="fire" else 8.):G.fx.rise(position+Vector3(randf_range(-.3,.3),randf()*1.1,.15),1,{"poison":Color("9ade6a"),"fire":Color("ff9a3c"),"ice":Color("bfeaff")}[k],.1,.7)
+		if float(q[1])>0. and not G.busy:
+			q[2]+=dt;if q[2]>=.5:q[2]-=.5;var v:float=q[1]*.5;hp-=v;fight();G.ui.num(self,"-%d"%maxi(1,int(v)),Color("9ade6a") if k=="poison" else Color("ffa050"),true);if hp<=0.:_down();return
+func block_part()->float:   ## how much a block takes off
+	return minf(.85,1.-(.40-en("brace")-(.05 if G.has_perk("grip") else 0.)-(.10 if Powers.rare(self,"captain-nullblade") else 0.))*(1.-en("walls")))
 func drain(v:float)->void:   ## slow loss that ignores everything
 	if ko or G.busy:return
 	hp-=v;fight();if hp<=0.:_down()
@@ -444,7 +476,7 @@ func take(i:Dictionary,from:Vector3)->String:
 		if not once.get("seen",false):
 			once["seen"]=true;G.audio.play("dodge",-6.);G.ui.pop(self,"Dodge!")
 			if G.has_perk("timing"):timing=5.
-			if G.full_set()=="ranged" and G.S.cls=="ranged":quick=8.
+			if Powers.on(self,"ranged",1):quick=4.
 			G.stat("dodge")
 		return "dodge"
 	if i.get("miss",false):   # one big move costs you once, also when two halves of it touch you together
@@ -458,6 +490,10 @@ func take(i:Dictionary,from:Vector3)->String:
 	elif p>0.:v=maxhp*p*(1.-df/20.*.01)
 	elif i.get("boss",false) or i.get("mini",false):v=DB.dmg(i.d,G.defense().medium)*m
 	else:v=DB.dmg(i.d,df)*m
+	if not miss and p<=0.:v*=G.behind(DB.tier(i.src.lv) if is_instance_valid(i.get("src")) and i.src is Boss and i.src.star else int(i.src.d.a) if is_instance_valid(i.get("src")) and i.src is Enemy else int(G.world.j.area))   # armor from an earlier area lets more through
+	var gd:=Powers.guard(self,i,big or miss)
+	if gd<0.:return "block"
+	v*=gd
 	if marked>0. and i.get("fx","")=="":pass
 	if G.has_perk("prickly") and is_instance_valid(i.get("src")) and i.src is Enemy and i.src.alive() and i.src.position.distance_to(position)<i.src.rad+2.2:i.src.loose(DB.dmg(DB.idmg(G.weapon()),i.src.df[DB.tri(i.src.d.c,G.S.cls)] if not i.src.d.has("mech") else DB.BDEF[int(i.src.d.a)])*.25);G.fx.spark(i.src.position+Vector3(0,1,0),5,Color("c8f0a0"),3.)
 	var less:=0.
@@ -470,12 +506,12 @@ func take(i:Dictionary,from:Vector3)->String:
 	if since_d<2.4:less+=en("cover")
 	if not miss:v*=1.-minf(less,.25)
 	var dir:=position-from;dir.y=0;dir=dir.normalized() if dir.length()>.01 else -Vector3(sin(yaw),0,cos(yaw))
-	if blocking and block_cd<=0. and Vector3(sin(yaw),0,cos(yaw)).dot(-dir)>.5:
-		v*=.4*(1.-en("walls"));block_cd=4.-en("brace")-(1. if G.has_perk("grip") else 0.)
-		if en("catch")>0.:heal(maxhp*en("catch"),false)
-		if en("shove")>0. and is_instance_valid(i.get("src")) and i.src is Enemy and i.src.alive():i.src.slow=maxf(i.src.slow,en("shove"));if not i.src.d.has("mech") and not i.src.d.u:i.src.position=G.world.slide(i.src.position,Vector2(-dir.x,-dir.z)*.9,i.src.rad)
-		G.audio.play("block");G.fx.spark(position+Vector3(sin(yaw),1.,cos(yaw))*.6,14,Color("ffe8b0"),4.);G.ui.pop(self,"Block!");hitback=true;knock+=dir*3.;_lose(v,i);return "block"
-	hitback=true;grudge=5. if G.has_perk("grudge") else 0.
+	if blocking and Vector3(sin(yaw),0,cos(yaw)).dot(-dir)>.35:   # every hit from the front, for as long as the shield is up
+		var cut_:=v*block_part();v-=cut_;Powers.block(self,cut_)
+		if en("catch")>0. and G.now-catch_t>3.:catch_t=G.now;heal(maxhp*en("catch"),false)
+		if en("shove")>0. and G.now-shove_t>3. and is_instance_valid(i.get("src")) and i.src is Enemy and i.src.alive():shove_t=G.now;i.src.slow=maxf(i.src.slow,en("shove"));if not i.src.d.has("mech") and not i.src.d.u:i.src.position=G.world.slide(i.src.position,Vector2(-dir.x,-dir.z)*.9,i.src.rad)
+		rig.guard_hit();G.audio.play("block");G.fx.spark(position+Vector3(sin(yaw),1.,cos(yaw))*.6,14,Color("ffe8b0"),4.);G.ui.pop(self,"Block!");knock+=dir*(1.4 if not big else 3.);_lose(v,i);return "block"
+	grudge=5. if G.has_perk("grudge") else 0.
 	rig.hit(dir*(1.6 if big else 1.));G.flash(self,.12);G.audio.play("hurt" if not big else "hurtbig",-3.);G.stage.shake=maxf(G.stage.shake,.05 if not big else .16);G.fx.spark(position+Vector3(0,1,0),8,Color("ff9080"),3.)
 	if big:knock+=dir*9.*(1.-en("firm"));atk="";rig.stop()
 	match i.get("fx",""):
@@ -484,6 +520,7 @@ func take(i:Dictionary,from:Vector3)->String:
 		"mark":marked=6.;G.ui.pop(self,"Marked!")
 		"hold":hold(float(i.holdt));G.ui.pop(self,"Stuck!")
 	if i.get("pin",0.)>0.:hold(i.pin)
+	if not i.get("ill",[]).is_empty():afflict(i.ill[0],i.ill[1],i.ill[2])
 	if en("thorny")>0. and is_instance_valid(i.get("src")) and i.src is Enemy and i.src.alive():i.src.loose(v*en("thorny"))
 	if mods.parts.has("quill") and is_instance_valid(i.get("src")) and i.src is Enemy:i.src.loose(v*.05)
 	if is_instance_valid(i.get("src")) and i.src is Enemy and i.src.d.has("drain"):i.src.heal(v*float(i.src.d.drain))
@@ -501,7 +538,7 @@ func _lose(v:float,_i:Dictionary)->void:
 		_down()
 func _down()->void:
 	hp=0.;ko=true;down_t=0.;atk="";rig.stop();blocking=false;drop();G.audio.play("ko");G.player_down()
-func revive(share:=1.)->void:unwrap();mud=0.;ko=false;rig.want_kneel=false;hp=maxhp*share;hold_t=0.;pull_t=0.;haze=false;curse=0;marked=0.;block_cd=0.;spec_cd=0.;dash_n=G.max_dash();fight_t=99.;ghost=1.
+func revive(share:=1.)->void:sick.clear();pw.clear();unwrap();mud=0.;ko=false;rig.want_kneel=false;hp=maxhp*share;hold_t=0.;pull_t=0.;haze=false;curse=0;marked=0.;spec_cd=0.;dash_n=G.max_dash();fight_t=99.;ghost=1.
 func drop()->Node3D:
 	var c:=carry;carry=null;if c:c.position=Vector3(position.x+sin(yaw)*.6,0,position.z+cos(yaw)*.6)
 	return c

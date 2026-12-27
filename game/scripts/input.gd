@@ -24,8 +24,6 @@ func note(e:InputEvent)->void:
 	elif e is InputEventMouseMotion:
 		if e.relative.length()>2.:pad=false
 	elif e is InputEventMouseButton or e is InputEventKey:pad=false
-	var m:=Input.MOUSE_MODE_HIDDEN if pad else Input.MOUSE_MODE_VISIBLE   # no pointer while a controller is in use
-	if Input.mouse_mode!=m:Input.mouse_mode=m
 func name(a:String)->String:return NAMES.get(a,["",""])[1 if pad else 0]
 func move()->Vector3:
 	if test:return Vector3(fake_move.x,0,fake_move.y)

@@ -69,9 +69,17 @@ var slash_sh:Shader=load("res://shaders/slash.gdshader");var sl:=[]
 func slash(p:Vector3,yaw_:float,r:float,deg:float,c:Color,c2:Color,t:=.35,stars:=false,y:=.12)->MeshInstance3D:
 	var mi:=MeshInstance3D.new();var q:=PlaneMesh.new();q.size=Vector2(r,r)*2.08;mi.mesh=q;var m:=ShaderMaterial.new();m.shader=slash_sh;m.set_shader_parameter("col",c);m.set_shader_parameter("col2",c2);m.set_shader_parameter("half_",deg_to_rad(deg)*.5 if deg<359. else 3.2);m.set_shader_parameter("stars",1. if stars else 0.);m.render_priority=2
 	mi.material_override=m;mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.extra_cull_margin=2.;add_child(mi);mi.position=p*Vector3(1,0,1)+Vector3(0,y,0);mi.rotation.y=yaw_;sl.append([mi,0.,t]);return mi
+## three claws through the air from one side to the other, scratches in the ground, and dust
+func claws(p:Vector3,yaw_:float,r:float,sd:float)->void:
+	var P0:=p*Vector3(1,0,1)
+	for i in 3:
+		var m:=slash(P0,yaw_,r*(1.-.19*i),105.,Color("fff2d8"),Color.WHITE,.26,false,.55+.16*i);setp(m,"claw",sd)
+	for i in 3:
+		var m:=slash(P0,yaw_,r*(1.-.19*i),92.,Color("2a1c14"),Color("2a1c14"),2.2,false,.03);setp(m,"claw",sd*2.)
+	for i in 9:var a:=yaw_+sd*(i/8.-.5)*1.7;puff(P0+Vector3(sin(a),0,cos(a))*r*.82,1,Color("c8b890"))
 ## the shape of a shot by who made it: every kind of enemy has its own, and none looks like yours
 const MINE:={"wand":1,"gloves":2,"tome":3,"staff":4,"boss_magic":5,"boss_ranged":6}
-const THEIRS:={"candle-wisp":10,"ember-oracle":10,"dawn-phoenix":10,"emberweaver":10,"fog-caller":11,"mist-widow":11,"hollow-stag":12,"mossback-toad":17,"thorn-slinger":12,"thistle-queen":12,"silkweaver":13,"loom-mother":13,"cave-wyvern":15,"twinfang-serpent":15,"sunscale-drake":15,"skyrend":15,"starscale-wyrm":15,"sunspear":16,"supernova-hawk":16,"solmarch":16,"himothy":0}
+const THEIRS:={"candle-wisp":10,"ember-oracle":10,"dawn-phoenix":10,"emberweaver":10,"fog-caller":11,"mist-widow":11,"hollow-stag":12,"mossback-toad":17,"thorn-slinger":12,"thistle-queen":12,"silkweaver":13,"loom-mother":13,"cave-wyvern":15,"twinfang-serpent":15,"sunscale-drake":15,"skyrend":10,"starscale-wyrm":15,"sunspear":16,"supernova-hawk":16,"solmarch":16,"himothy":0}
 func shape(n:MeshInstance3D,sh:int,sz:float,dir:Vector3)->void:
 	if sh==0:return
 	n.mesh.size=Vector2(sz,sz)*4.6;n.material_override.set_shader_parameter("shape",sh);turn(n,dir)
@@ -127,15 +135,24 @@ func _shot(s:Dictionary,dt:float)->bool:
 		if t is Dictionary or t==null or not is_instance_valid(t) or not t.alive():
 			t=null
 			if not s.get("foe",false):t=G.nearest(s.p,5.);s.tgt=t
-		if t:var want:Vector3=t.position-s.p;want.y=0;s.dir=s.dir.lerp(want.normalized(),minf(1.,dt*float(s.get("turn",7.)))).normalized()
+		if s.has("bend"):   # it leans toward you a little and then flies on straight, so one step aside is enough
+			if t and s.bend>0.:
+				var v:Vector3=t.position-s.p;var an:=angle_difference(atan2(s.dir.x,s.dir.z),atan2(v.x,v.z))
+				if absf(an)<1.2:var tn:=clampf(an,-dt*.62,dt*.62);tn=clampf(tn,-s.bend,s.bend);s.bend-=absf(tn);s.dir=Vector3(s.dir).rotated(Vector3.UP,tn)
+		elif t:var want:Vector3=t.position-s.p;want.y=0;s.dir=s.dir.lerp(want.normalized(),minf(1.,dt*float(s.get("turn",7.)))).normalized()
 	var stp:float=s.spd*dt;s.p+=s.dir*stp;s.gone+=stp;s.node.position=s.p
 	if s.get("prop","")!="":s.node.basis=Basis.looking_at(-s.dir,Vector3.UP).scaled(Vector3.ONE*Bank.U*1.25)
 	elif s.has("home") or s.get("spin",0.)!=0.:turn(s.node,s.dir)
 	if s.get("spin",0.)!=0. and not s.flat:s.node.rotate_y(s.spin*dt)
+	if s.get("trail",false):
+		s.node.rotate_object_local(Vector3(0,0,1),s.gone*5.)
+		if randf()<dt*55.:spark(s.p-s.dir*.15,1,s.c,.12,.38,Vector3.ZERO,2.4,0.)
 	if s.get("stars",false):
 		if randf()<dt*70.:spark(s.p,1,[s.c,Color("fff6d8"),Color("8f7cff")][randi()%3],.7,.55,-s.dir*.6,2.6,0.)
 	elif randf()<dt*(22. if not s.get("spec",false) else 60.):spark(s.p,1,s.c,.3 if not s.get("spec",false) else .8,.3 if not s.get("spec",false) else .45,Vector3.ZERO,1. if not s.get("spec",false) else 2.,0.)
-	if s.gone>s.life:spark(s.p,3,s.c,1.,.25);return true
+	if s.gone>s.life:
+		if s.get("lands",false):return _pop(s)
+		spark(s.p,3,s.c,1.,.25);return true
 	if G.world.raw(s.p.x,s.p.z)>.7 and not (s.get("far",false) and G.world.j.kind!="inside" and G.world.j.border!="wall"):return _pop(s)   # the toy rifle also shoots out over a cliff
 	var ns:Array=G.world.near_solid(s.p.x,s.p.z,0.)
 	if ns[0]<.05 and s.gone>.3:return _pop(s)
@@ -149,6 +166,7 @@ func _shot(s:Dictionary,dt:float)->bool:
 				if r!="dodge":
 					spark(s.p,7,s.c,2.5)
 					if s.has("done"):s.done.call(t,r)
+					if s.get("lands",false):s.end.call(s)
 					return true
 	else:
 		for e in G.enemies:
